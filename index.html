@@ -292,6 +292,8 @@ table.hist-av th:nth-child(6),table.hist-av td:nth-child(6){width:26%}
 table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:8%}
 #tab-mor .st-pill{float:none;margin:0;font-size:.95rem;font-weight:800;padding:6px 12px;border-radius:10px;white-space:nowrap;display:inline-block;min-width:130px;text-align:center}
 #tab-mor table{table-layout:auto}
+#m-tits .linha-tit{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+#m-tits .linha-tit select.ord{width:64px;flex:0 0 64px;font-weight:800}
 </style>
 </head>
 <body>
@@ -1860,18 +1862,33 @@ function trocarAba(a){
   if (a === 'avisos') renderAvisosAdmin();
   if (a === 'cpf') $('cpf-resultado').textContent = '';
 }
-function addTit(nome = '', tel = ''){
+// Cada pessoa tem uma caixinha com a ordem de ligação (1 = primeiro titular, 2 = segundo, e assim por diante)
+function addTit(nome = '', tel = '', ord = null){
   const d = document.createElement('div');
   d.className = 'linha-tit';
-  d.innerHTML = `<input class="tn" placeholder="Nome" value="${esc(nome)}">
-    <input class="tt" placeholder="(41) 9 9285-6034" value="${esc(tel)}" oninput="mascaraTel(this)" inputmode="numeric">
+  const n = document.querySelectorAll('#m-tits .linha-tit').length + 1;
+  const v = ord || n;
+  const opcoes = [1, 2, 3, 4, 5, 6].map(k => `<option value="${k}" ${k === v ? 'selected' : ''}>${k}</option>`).join('');
+  d.innerHTML = `<select class="ord" title="Ordem de ligação" data-prev="${v}" onchange="trocarOrdem(this)">${opcoes}</select>
+    <input class="tn" placeholder="Nome" value="${esc(nome)}">
+    <input class="tt" placeholder="(41) 9 9285-6034" value="${esc(tel)}" oninput="mascaraTel(this)" onfocus="this.select()" inputmode="numeric">
     <button class="btn cinza peq" onclick="this.parentNode.remove()">Remover</button>`;
   $('m-tits').appendChild(d);
 }
+// Se a ordem escolhida já é de outra pessoa, as duas trocam de lugar (nunca dois 1º, dois 2º etc.)
+function trocarOrdem(sel){
+  const novo = sel.value;
+  const antigo = sel.dataset.prev || novo;
+  document.querySelectorAll('#m-tits select.ord').forEach(s => { if (s !== sel && s.value === novo) s.value = antigo; });
+  sel.dataset.prev = novo;
+}
+// Pessoas são salvas na ordem escolhida nas caixinhas
 function lerTits(){
   return [...document.querySelectorAll('#m-tits .linha-tit')]
-    .map(d => ({ nome: d.querySelector('.tn').value.trim(), tel: d.querySelector('.tt').value.trim() }))
-    .filter(t => t.nome || t.tel);
+    .map((d, i) => ({ nome: d.querySelector('.tn').value.trim(), tel: d.querySelector('.tt').value.trim(), ord: Number(d.querySelector('.ord').value) || (i + 1), i: i }))
+    .filter(t => t.nome || t.tel)
+    .sort((a, b) => a.ord - b.ord || a.i - b.i)
+    .map(t => ({ nome: t.nome, tel: t.tel }));
 }
 
 // Moradores
@@ -1919,7 +1936,7 @@ function editarMorador(id){
   $('m-fixo').value = r['Telefone Fixo'] ? formatarTel(r['Telefone Fixo']) : '';
   ['m-portaria', 'm-qd', 'm-lt'].forEach(id => $(id).disabled = true);
   $('m-tits').innerHTML = '';
-  titularesDe(r).forEach(t => addTit(t.nome, formatarTel(t.tel)));
+  titularesDe(r).forEach((t, i) => addTit(t.nome, formatarTel(t.tel), i + 1));
   if (!titularesDe(r).length) addTit();
   $('m-titulo').textContent = 'Editar morador';
   $('m-form').classList.remove('oculto');
