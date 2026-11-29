@@ -689,6 +689,8 @@ function mascaraTel(el){
   el.value = mascaraDigitos(el.value.replace(/\D/g, '').slice(0, 11));
 }
 // Mostra os terrenos do morador: "QD 09 LT 15 + QD 09 LT 16" (ou só um terreno)
+// Resultados da busca: QD 20 • LT 26
+function qdLtLetras(r){ return 'QD ' + pq(r['Quadra (QD)']) + ' • LT ' + pq(r['Lote (LT)']); }
 function qdLtDe(r){
   if (r && r.Terrenos) {
     return r.Terrenos.split(' · ').join(' + ');
@@ -1102,7 +1104,7 @@ function renderLista(cid, termo, selId, fn){
   $(cid).innerHTML = lista.length
     ? lista.map(r => `<div class="item ${String(selId) === String(r.ID) ? 'sel' : ''}" onclick="${fn}('${esc(r.ID)}')">
         <strong>${esc(curto(nomesDe(r)))}</strong><br>
-        <small class="mini">${esc(r['Endereco'])} · ${esc(qdLtDe(r))}</small></div>`).join('')
+        <small class="mini">${esc(r['Endereco'])} · ${esc(qdLtLetras(r))}</small></div>`).join('')
     : '<p class="mini">Nenhum morador encontrado.</p>';
 }
 // Aviso no centro da tela, que some sozinho em 3 segundos
@@ -1315,7 +1317,12 @@ function casaBusca(r, termo){
   return termo.toLowerCase().split(/\s+/).filter(Boolean)
     .every(tok => palavras.some(p => p.startsWith(tok)));
 }
+// Texto digitado na observação de cada morador (guardado por ID até o Enter)
+const obsRascunho = {};
 function renderListaP(){
+  // enquanto o cursor está na observação de um morador, a lista não é redesenhada
+  const ativo = document.activeElement;
+  if (ativo && ativo.classList && ativo.classList.contains('obs-morador')) return;
   const el = $('p-lista');
   const escolhidos = pMores.length
     ? `<div class="mini" style="margin:4px 0 6px">Moradores escolhidos (${pMores.length}). Cada um vira uma solicitação separada:
@@ -1324,7 +1331,7 @@ function renderListaP(){
         <div><strong>${esc(curto(nomesDe(m)))}</strong><br><small class="mini">${esc(m['Endereco'])}</small></div>
         <div><span class="qd">${esc(qdLtDe(m))}</span>
         <button class="btn cinza peq" onclick="removerMorador(${i})">Remover</button></div></div>
-        <input class="obs-morador" placeholder="Observação deste morador (Enter envia para a Observação)" onkeydown="obsMorador(event, ${i})" style="margin-top:8px"></div>`).join('')
+        <input class="obs-morador" value="${esc(obsRascunho[String(m.ID)] || '')}" oninput="obsRascunho['${esc(m.ID)}']=this.value" placeholder="Observação deste morador (Enter envia para a Observação)" onkeydown="obsMorador(event, ${i})" style="margin-top:8px"></div>`).join('')
     : '';
   const termo = $('p-busca').value.trim();
   let resultados = '';
@@ -1334,7 +1341,7 @@ function renderListaP(){
     resultados = lista.length
       ? lista.map(r => `<div class="item" onclick="selPortaria('${esc(r.ID)}')">
           <div class="flex"><div><strong>${esc(curto(nomesDe(r)))}</strong><br><small class="mini">${esc(r['Endereco'])}</small></div>
-          <span class="qd">${esc(qdLtDe(r))}</span></div></div>`).join('')
+          <span class="qd">${esc(qdLtLetras(r))}</span></div></div>`).join('')
       : '<p class="mini">Nenhum morador encontrado.</p>';
   }
   el.innerHTML = resultados + escolhidos;
@@ -1348,6 +1355,7 @@ function obsMorador(e, i){
   const el = e.target;
   const txt = el.value.trim();
   const m = pMores[i];
+  if (m) delete obsRascunho[String(m.ID)];
   if (txt && m) {
     const linha = qdPadrao(m) + ' - ' + txt;
     const ta = $('p-obs');
@@ -1375,6 +1383,8 @@ function limparMoradorP(){
   renderListaP();
 }
 function removerMorador(i){
+  const m = pMores[i];
+  if (m) delete obsRascunho[String(m.ID)];
   pMores.splice(i, 1);
   renderListaP();
 }
@@ -1475,6 +1485,7 @@ async function enviarPortaria(){
 }
 function cancelarPortaria(voltar = true){
   ['p-nome', 'p-busca', 'p-obs'].forEach(id => $(id).value = '');
+  Object.keys(obsRascunho).forEach(k => { delete obsRascunho[k]; });
   $('p-assunto').value = 'Visitante';
   pMores = [];
   renderListaP();
