@@ -1302,7 +1302,7 @@ async function cancelarSolicitacaoDireto(prot){
   const ok = await confirmarBonito('Cancelar esta solicitação?', 'Ela sai da fila sem registrar ligação. Use só se a tela travou ou a solicitação está errada.', 'Sim, cancelar');
   if (!ok) return;
   try {
-    const j = await api({ action: 'updateAccessStatus', protocolo: prot, novoStatus: 'CANCELADO PELA BLINDADA', contatoLigado: '', obsBlindada: 'Fechada pela Blindada sem ligação' });
+    const j = await api({ action: 'updateAccessStatus', protocolo: prot, novoStatus: 'CANCELADO PELA BLINDADA', contatoLigado: '', operadorBlindada: me.nome, obsBlindada: 'Fechada pela Blindada sem ligação' });
     if (j.status !== 'success') throw new Error(j.message);
     toast('Solicitação cancelada.');
     await carregarDados(false);
@@ -1487,11 +1487,11 @@ function renderHistorico(){
     .filter(l => l['Portaria'] === portaria && l['Status'] !== 'AGUARDANDO LIGAÇÃO' && histFiltra(l, busca))
     .slice().reverse().slice(0, busca ? 300 : 20);
   $('p-hist').innerHTML = itens.length
-    ? `<table><tr><th>Hora</th><th>Visitante / Prestador</th><th>Assunto</th><th>Destino (QD/LT - Endereço)</th><th>Morador</th><th>Contato</th><th>Status final</th><th>Observação</th></tr>
+    ? `<table><tr><th>Hora</th><th>Visitante / Prestador</th><th>Assunto</th><th>Destino (QD/LT - Endereço)</th><th>Morador</th><th>Contato</th><th>Op. Blindada</th><th>Status final</th><th>Observação</th></tr>
        ${itens.map(l => `<tr><td>${esc(l['Data/Hora Resposta'] || l['Data/Hora Solicitação'])}</td><td><strong>${esc(l['Visitante/Prestador'])}</strong></td>
          <td>${esc(l['Assunto'])}</td><td>QD ${esc(pq(l['QD']))} • LT ${esc(pq(l['LT']))} - ${esc(l['Endereco'])}</td>
          <td>${esc(curto(l['Morador Nome']))}</td><td>${potinhos(l['Contato Ligado'])}</td>
-         <td>${badge(l['Status'])}</td><td>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</td></tr>`).join('')}</table>`
+         <td>${esc(opBlindadaTexto(l))}</td><td>${badge(l['Status'])}</td><td>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</td></tr>`).join('')}</table>`
     : '<p class="mini">Nenhum acesso finalizado nesta portaria ainda.</p>';
 }
 function renderPortaria(){
@@ -1588,12 +1588,12 @@ function renderCentral(){
     .filter(l => l['Portaria'] === portaria && l['Status'] !== 'AGUARDANDO LIGAÇÃO' && histFiltra(l, busca))
     .slice().reverse().slice(0, busca ? 300 : 30);
   $('c-hist').innerHTML = itens.length
-    ? `<table><tr><th>Hora</th><th>Operador do visitante</th><th>Visitante / Prestador</th><th>Assunto</th><th>Morador</th><th>Contato ligado</th><th>Operador da blindada</th><th>Status final</th><th>Observação</th></tr>
+    ? `<table><tr><th>Hora</th><th>Operador do visitante</th><th>Visitante / Prestador</th><th>Assunto</th><th>Morador</th><th>Contato ligado</th><th>Op. Blindada</th><th>Status final</th><th>Observação</th></tr>
        ${itens.map(l => `<tr><td>${esc(l['Data/Hora Resposta'] || l['Data/Hora Solicitação'])}</td>
          <td>${esc(l['Operador'] || '-')}</td>
          <td><strong>${esc(l['Visitante/Prestador'])}</strong></td><td>${esc(l['Assunto'])}</td>
          <td>${esc(curto(l['Morador Nome']))}<br><small class="mini">QD ${esc(pq(l['QD']))} • LT ${esc(pq(l['LT']))}</small></td>
-         <td>${potinhos(l['Contato Ligado'])}</td><td>${esc(l['Operador Blindada'] || '-')}</td>
+         <td>${potinhos(l['Contato Ligado'])}</td><td>${esc(opBlindadaTexto(l))}</td>
          <td>${badge(l['Status'])}</td>
          <td>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</td></tr>`).join('')}</table>`
     : '<p class="mini">Nenhum acesso finalizado nesta portaria ainda.</p>';
@@ -2116,10 +2116,20 @@ function exportarCSV(){
   a.click();
   toast(r.length + ' registro(s) exportado(s).');
 }
+// Op. Blindada: "NÃO LIBERADO às 17:45 pelo op. RODRIGO DUARTE"
+function opBlindadaTexto(l){
+  const op = String(l['Operador Blindada'] || '').trim();
+  if (!op) return '-';
+  const resp = String(l['Data/Hora Resposta'] || '');
+  const hora = resp.length >= 16 ? resp.substring(11, 16) : '';
+  const st = String(l['Status'] || '').toUpperCase();
+  return st + (hora ? ' às ' + hora : '') + ' pelo op. ' + op.toUpperCase();
+}
 function badge(s){
   if (s === 'LIBERADO ACESSO') return '<span class="pill liberado">Liberado acesso</span>';
   if (s === 'SEM CONTATO') return '<span class="pill sem">Sem contato</span>';
   if (s === 'NÃO LIBERADO') return '<span class="pill nao">Não liberado</span>';
+  if (s === 'CANCELADO PELA BLINDADA') return '<span class="pill nao">Cancelado pela Blindada</span>';
   return '<span class="pill aguard">Aguardando ligação</span>';
 }
 
