@@ -49,7 +49,7 @@ input:focus,select:focus,textarea:focus{outline:3px solid #CFEAA6;border-color:v
 .btn.cinza{background:#6B7A6F}
 .btn.wa{background:var(--wa)}
 .btn.peq{padding:7px 12px;font-size:.8rem;margin:0}
-.lista{max-height:280px;overflow-y:auto;margin-top:8px}
+.lista{margin-top:8px}
 .item{border:1px solid var(--bd);border-radius:10px;padding:11px 12px;margin:6px 0;cursor:pointer;background:#FAFCFB}
 .item:hover{border-color:var(--gr)}
 .item.sel{background:#E9F6DA;border:2px solid var(--gr)}
@@ -142,7 +142,11 @@ html,body{height:100%;margin:0;overflow:hidden}
 .quadrado{background:linear-gradient(180deg,#FFFFFF 0%,#F3FAEE 100%);border:1px solid #CFE3C2;border-top:6px solid var(--lime);border-left:1px solid #CFE3C2;border-radius:16px;box-shadow:0 8px 20px rgba(10,61,23,.16)}
 .quadrado:hover{border-top-color:var(--gr)}
 .quadrado .pista{font-size:.72rem;color:var(--gr);font-weight:700}
-#p-hist,#c-hist{max-height:380px;overflow:auto}
+#p-hist,#c-hist{overflow:visible}
+@media (max-width:700px){
+  .lista{max-height:280px;overflow-y:auto}
+  #p-hist,#c-hist{max-height:380px;overflow:auto}
+}
 #p-hist th,#c-hist th{position:sticky;top:0;background:#fff;z-index:1;box-shadow:0 1px 0 #EEF2EF}
 @keyframes piscarAviso{0%,100%{box-shadow:0 0 0 0 rgba(142,209,59,0)}50%{box-shadow:0 0 0 6px rgba(142,209,59,.85)}}
 .piscar{animation:piscarAviso .5s ease-in-out 3}
@@ -636,9 +640,12 @@ let me = null, cred = null, modo = null, portaria = null, pMores = [], cDet = nu
 // Casas (QD LT) abertas na Blindada: seus avisos aparecem na lateral
 let casasSel = [];
 // Lista de avisos da Visitante: começa escondida; a bolinha verde mostra ou esconde
+// Visitante: começa minimizado. Blindada: aberto no computador e minimizado no celular.
 let avisosAbertos = false;
+let avisosCentralAbertos = window.innerWidth > 700;
 function alternarAvisos(){
-  avisosAbertos = !avisosAbertos;
+  if ($('central').classList.contains('ativa')) avisosCentralAbertos = !avisosCentralAbertos;
+  else avisosAbertos = !avisosAbertos;
   renderAvisos();
 }
 const chaveCasa = (qd, lt) => String(qd || '').trim().padStart(2, '0') + ' ' + String(lt || '').trim().padStart(2, '0');
@@ -2173,8 +2180,9 @@ function renderAvisos(){
     const chaves = new Set(casasSel.concat(casasDaFila()));
     lista = lista.filter(a => chaves.has(chaveCasa(a['QD'], a['LT'])));
   }
-  $('avisos-lista').classList.toggle('oculto', !naCentral && !avisosAbertos);
-  $('av-bola').classList.toggle('ativo', avisosAbertos);
+  const abertos = naCentral ? avisosCentralAbertos : avisosAbertos;
+  $('avisos-lista').classList.toggle('oculto', !abertos);
+  $('av-bola').classList.toggle('ativo', abertos);
   $('avisos-lista').innerHTML = lista.length
     ? lista.map(a => `<div class="av-card" onclick="verAviso('${esc(a['Protocolo'])}')">
         ${String(a['Permanente']).toUpperCase() === 'SIM' && !(me && me.perfil === 'admin') ? '' : `<button class="av-x" title="${String(a['Permanente']).toUpperCase() === 'SIM' ? 'Excluir aviso permanente' : 'Finalizar aviso'}" onclick="event.stopPropagation();${String(a['Permanente']).toUpperCase() === 'SIM' ? 'excluirAviso' : 'finalizarAviso'}('${esc(a['Protocolo'])}')">×</button>`}
