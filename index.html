@@ -462,7 +462,7 @@ table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:8%}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div><label for="m-status">Status</label><select id="m-status"><option>LOTE VAGO</option><option>RESIDÊNCIA</option><option>EM OBRA</option><option>EM REFORMA</option></select></div>
-          <div><label for="m-fixo">Telefone fixo</label><input id="m-fixo" placeholder="(41) 3333-4444"></div>
+          <div><label for="m-fixo">Telefone fixo</label><div style="display:flex;gap:8px;align-items:center"><select id="m-fixo-ord" class="ord" title="Ordem de ligação" data-prev="1" onchange="trocarOrdem(this)" style="width:64px;flex:0 0 64px;font-weight:800"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select><input id="m-fixo" placeholder="(41) 3333-4444" style="flex:1"></div></div>
         </div>
         <label>Pessoas (titulares)</label>
         <div id="m-tits"></div>
@@ -706,11 +706,13 @@ const titularesDe = r => { try { return JSON.parse(r['Titulares (JSON)'] || '[]'
 // Ordem de ligação: número de cada pessoa na caixinha (1 = primeiro a ligar)
 function ordensAtuais(r){
   const ordem = (r.OrdemLigacao || []).map(d => soDigitos(d));
-  const itens = titularesDe(r).map((t, i) => ({ i: i, pos: ordem.indexOf(soDigitos(t.tel)) }));
-  const comPos = itens.filter(x => x.pos >= 0).sort((a, b) => a.pos - b.pos);
-  const semPos = itens.filter(x => x.pos < 0);
+  const itens = [];
+  if (r['Telefone Fixo']) itens.push({ chave: 'fixo', pos: ordem.indexOf(soDigitos(r['Telefone Fixo'])) });
+  titularesDe(r).forEach((t, i) => itens.push({ chave: i, pos: ordem.indexOf(soDigitos(t.tel)) }));
+  const com = itens.filter(x => x.pos >= 0).sort((a, b) => a.pos - b.pos);
+  const sem = itens.filter(x => x.pos < 0);
   const ords = {};
-  [...comPos, ...semPos].forEach((x, k) => { ords[x.i] = k + 1; });
+  [...com, ...sem].forEach((x, n) => { ords[x.chave] = n + 1; });
   return ords;
 }
 // Titulares na ordem de ligação (1, 2, 3...). A agenda continua com a ordem original.
@@ -1646,12 +1648,19 @@ function ehFixo(tel){
 }
 // Contatos de um morador, na ordem: telefone fixo, titular 1, titular 2, titular 3...
 function contatosDe(r){
-  const lista = [];
-  if (r['Telefone Fixo']) lista.push({ rotulo: 'Telefone fixo', nome: '', tel: r['Telefone Fixo'] });
-  titularesLigacao(r).forEach((t, i) => {
-    lista.push({ rotulo: 'Titular ' + (i + 1), nome: t.nome || '', tel: t.tel || '' });
-  });
-  return lista;
+  const ordem = (r.OrdemLigacao || []).map(d => soDigitos(d));
+  const itens = [];
+  if (r['Telefone Fixo']) itens.push({ rotulo: 'Telefone fixo', nome: '', tel: r['Telefone Fixo'], pos: ordem.indexOf(soDigitos(r['Telefone Fixo'])), k: -1 });
+  titularesDe(r).forEach((t, i) => itens.push({ rotulo: 'Titular ' + (i + 1), nome: t.nome || '', tel: t.tel || '', pos: ordem.indexOf(soDigitos(t.tel)), k: i }));
+  const com = itens.filter(x => x.pos >= 0).sort((a, b) => a.pos - b.pos || a.k - b.k);
+  const sem = itens.filter(x => x.pos < 0);
+  return [...com, ...sem].map((x, n) => ({ rotulo: x.rotulo, nome: x.nome, tel: x.tel, ordem: n + 1 }));
+}
+// Primeiro nome (usado na saudação da mensagem)
+function primeiroNome(n){ return String(n || '').trim().split(/\s+/)[0] || 'morador'; }
+function primeiroTitularNome(r){
+  const t = r ? titularesLigacao(r)[0] : null;
+  return t && t.nome ? t.nome : '';
 }
 // Situação da casa (coluna C da agenda): Residência, Obra, Lote vago, Em reforma
 function statusPill(r){
@@ -1676,7 +1685,7 @@ function renderDet(){
   const local = ' · ' + esc(d.end) + ' · ' + esc(d.morador ? qdLtLetras(d.morador) : 'QD ' + pq(d.qd) + ' • LT ' + pq(d.lt));
   const linhas = contatos.length
     ? contatos.map((t, i) => `<div class="titular">
-        <span><strong>${esc(t.nome || t.rotulo)}</strong>${t.tel ? ' - ' + esc(formatarTel(t.tel)) : ''}<br>
+        <span><strong>${t.ordem}º ${esc(t.nome || t.rotulo)}</strong>${t.tel ? ' - ' + esc(formatarTel(t.tel)) : ''}<br>
         <small class="mini">${esc(t.rotulo)}${local}</small></span>
         <span>${d.ligados.includes(i) ? '<span class="pill liberado">Ligado ✔</span> ' : ''}${!d.comLigar ? '' : ehFixo(t.tel) ? `<a class="btn wa peq" href="tel:+55${soDigitos(t.tel)}" style="text-decoration:none">Ligar</a>` : `<button class="btn msg peq" onclick="mensagem(${i})">Mensagem</button> <button class="btn wa peq" onclick="ligar(${i})">Ligar</button>`}</span>
       </div>`).join('')
@@ -1738,7 +1747,7 @@ function textoMensagem(nomeTitular){
   const linhas = [
     '🏠 *Associação Alphaville Graciosa Residencial*',
     '',
-    emoji + ' ' + saud + ', *' + tratamento(nomeTitular) + ' ' + (nomeTitular || 'morador') + '!*',
+    emoji + ' ' + saud + ', *' + tratamento(nomeTitular) + ' ' + primeiroNome(nomeTitular) + '!*',
     '',
     '🚪 Aqui é a portaria *' + portaria + '*.',
     ehVisita && visitante
@@ -1754,7 +1763,7 @@ function textoMensagem(nomeTitular){
 function mensagem(i){
   saveDet();
   const t = contatosDe(cDet.morador)[i];
-  abrirWhats(t.tel, textoMensagem(t.nome));
+  abrirWhats(t.tel, textoMensagem(t.nome || primeiroTitularNome(cDet.morador)));
 }
 function digitosTel(tel){
   let d = String(tel || '').replace(/\D/g, '');
@@ -1830,7 +1839,7 @@ function buscarVisitante(){
 function verContatosVisitante(id){
   const r = dados.residents.find(x => String(x.ID) === String(id));
   if (!r) return;
-  const linhas = contatosDe(r).map(t => `<div class="titular"><span><strong>${esc(t.nome || t.rotulo)}</strong>${t.tel ? ' - ' + esc(formatarTel(t.tel)) : ''}<br>
+  const linhas = contatosDe(r).map(t => `<div class="titular"><span><strong>${t.ordem}º ${esc(t.nome || t.rotulo)}</strong>${t.tel ? ' - ' + esc(formatarTel(t.tel)) : ''}<br>
     <small class="mini">${esc(t.rotulo)} · ${esc(r['Endereco'])} · ${esc(qdLtLetras(r))}</small></span></div>`).join('')
     || '<p class="mini">Este morador não tem telefone cadastrado.</p>';
   const det = $('v-det');
@@ -1885,7 +1894,7 @@ function addTit(nome = '', tel = '', ord = null){
   d.className = 'linha-tit';
   const n = document.querySelectorAll('#m-tits .linha-tit').length + 1;
   const v = ord || n;
-  const opcoes = [1, 2, 3, 4, 5, 6].map(k => `<option value="${k}" ${k === v ? 'selected' : ''}>${k}</option>`).join('');
+  const opcoes = [1, 2, 3, 4, 5, 6, 7].map(k => `<option value="${k}" ${k === v ? 'selected' : ''}>${k}</option>`).join('');
   d.innerHTML = `<select class="ord" title="Ordem de ligação" data-prev="${v}" onchange="trocarOrdem(this)">${opcoes}</select>
     <input class="tn" placeholder="Nome" value="${esc(nome)}">
     <input class="tt" placeholder="(41) 9 9285-6034" value="${esc(tel)}" oninput="mascaraTel(this)" onfocus="this.select()" inputmode="numeric">
@@ -1896,7 +1905,7 @@ function addTit(nome = '', tel = '', ord = null){
 function trocarOrdem(sel){
   const novo = sel.value;
   const antigo = sel.dataset.prev || novo;
-  document.querySelectorAll('#m-tits select.ord').forEach(s => { if (s !== sel && s.value === novo) s.value = antigo; });
+  document.querySelectorAll('#m-tits select.ord, #m-fixo-ord').forEach(s => { if (s !== sel && s.value === novo) s.value = antigo; });
   sel.dataset.prev = novo;
 }
 // Pessoas são salvas na ordem escolhida nas caixinhas
@@ -1908,11 +1917,14 @@ function lerTits(){
 }
 // Ordem de ligação escolhida nas caixinhas (telefones, do 1º ao último)
 function lerOrdemDigits(){
-  return [...document.querySelectorAll('#m-tits .linha-tit')]
-    .map((d, i) => ({ d: soDigitos(d.querySelector('.tt').value), ord: Number(d.querySelector('.ord').value) || (i + 1), i: i }))
-    .filter(x => x.d)
-    .sort((a, b) => a.ord - b.ord || a.i - b.i)
-    .map(x => x.d);
+  const itens = [];
+  const df = soDigitos($('m-fixo').value);
+  if (df) itens.push({ d: df, ord: Number($('m-fixo-ord').value) || 99, i: -1 });
+  [...document.querySelectorAll('#m-tits .linha-tit')].forEach((d, i) => {
+    const dd = soDigitos(d.querySelector('.tt').value);
+    if (dd) itens.push({ d: dd, ord: Number(d.querySelector('.ord').value) || (i + 1), i: i });
+  });
+  return itens.sort((a, b) => a.ord - b.ord || a.i - b.i).map(x => x.d);
 }
 
 // Moradores
@@ -1961,6 +1973,9 @@ function editarMorador(id){
   ['m-portaria', 'm-qd', 'm-lt'].forEach(id => $(id).disabled = true);
   $('m-tits').innerHTML = '';
   const ords = ordensAtuais(r);
+  const fx = $('m-fixo-ord');
+  fx.value = ords.fixo || (titularesDe(r).length + 1);
+  fx.dataset.prev = fx.value;
   titularesDe(r).forEach((t, i) => addTit(t.nome, formatarTel(t.tel), ords[i]));
   if (!titularesDe(r).length) addTit();
   $('m-titulo').textContent = 'Editar morador';
