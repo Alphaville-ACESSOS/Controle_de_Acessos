@@ -1485,8 +1485,8 @@ function renderHistorico(){
     .filter(l => l['Portaria'] === portaria && l['Status'] !== 'AGUARDANDO LIGAÇÃO' && histFiltra(l, busca))
     .slice().reverse().slice(0, busca ? 300 : 20);
   $('p-hist').innerHTML = itens.length
-    ? `<table><tr><th>Hora</th><th>Visitante / Prestador</th><th>Assunto</th><th>Destino (QD/LT - Endereço)</th><th>Morador</th><th>Contato</th><th>Op. Blindada</th><th>Status final</th><th>Observação</th></tr>
-       ${itens.map(l => `<tr><td>${esc(l['Data/Hora Resposta'] || l['Data/Hora Solicitação'])}</td><td><strong>${esc(l['Visitante/Prestador'])}</strong></td>
+    ? `<table><tr><th>Hora</th><th>Hora final</th><th>Visitante / Prestador</th><th>Assunto</th><th>Destino (QD/LT - Endereço)</th><th>Morador</th><th>Contato</th><th>Op. Blindada</th><th>Status final</th><th>Observação</th></tr>
+       ${itens.map(l => `<tr><td>${esc(l['Data/Hora Solicitação'] || '-')}</td><td>${esc(l['Data/Hora Resposta'] || '-')}</td><td><strong>${esc(l['Visitante/Prestador'])}</strong></td>
          <td>${esc(l['Assunto'])}</td><td>QD ${esc(pq(l['QD']))} • LT ${esc(pq(l['LT']))} - ${esc(l['Endereco'])}</td>
          <td>${esc(curto(l['Morador Nome']))}</td><td>${potinhos(l['Contato Ligado'])}</td>
          <td>${esc(opBlindadaTexto(l))}</td><td>${badge(l['Status'])}</td><td>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</td></tr>`).join('')}</table>`
@@ -1586,8 +1586,8 @@ function renderCentral(){
     .filter(l => l['Portaria'] === portaria && l['Status'] !== 'AGUARDANDO LIGAÇÃO' && histFiltra(l, busca))
     .slice().reverse().slice(0, busca ? 300 : 30);
   $('c-hist').innerHTML = itens.length
-    ? `<table><tr><th>Hora</th><th>Operador do visitante</th><th>Visitante / Prestador</th><th>Assunto</th><th>Morador</th><th>Contato ligado</th><th>Op. Blindada</th><th>Status final</th><th>Observação</th></tr>
-       ${itens.map(l => `<tr><td>${esc(l['Data/Hora Resposta'] || l['Data/Hora Solicitação'])}</td>
+    ? `<table><tr><th>Hora</th><th>Hora final</th><th>Operador do visitante</th><th>Visitante / Prestador</th><th>Assunto</th><th>Morador</th><th>Contato ligado</th><th>Op. Blindada</th><th>Status final</th><th>Observação</th></tr>
+       ${itens.map(l => `<tr><td>${esc(l['Data/Hora Solicitação'] || '-')}</td><td>${esc(l['Data/Hora Resposta'] || '-')}</td>
          <td>${esc(l['Operador'] || '-')}</td>
          <td><strong>${esc(l['Visitante/Prestador'])}</strong></td><td>${esc(l['Assunto'])}</td>
          <td>${esc(curto(l['Morador Nome']))}<br><small class="mini">QD ${esc(pq(l['QD']))} • LT ${esc(pq(l['LT']))}</small></td>
@@ -2122,17 +2122,13 @@ function exportarCSV(){
 // Op. Blindada: "NÃO LIBERADO às 17:45 pelo op. RODRIGO DUARTE"
 function opBlindadaTexto(l){
   const op = String(l['Operador Blindada'] || '').trim();
-  if (!op) return '-';
-  const resp = String(l['Data/Hora Resposta'] || '');
-  const hora = resp.length >= 16 ? resp.substring(11, 16) : '';
-  const st = String(l['Status'] || '').toUpperCase();
-  return st + (hora ? ' às ' + hora : '') + ' pelo op. ' + op.toUpperCase();
+  return op ? op.toUpperCase() : '-';
 }
 function badge(s){
   if (s === 'LIBERADO ACESSO') return '<span class="pill liberado">Liberado acesso</span>';
   if (s === 'SEM CONTATO') return '<span class="pill sem">Sem contato</span>';
   if (s === 'NÃO LIBERADO') return '<span class="pill nao">Não liberado</span>';
-  if (s === 'CANCELADO PELA BLINDADA') return '<span class="pill nao">Cancelado pela Blindada</span>';
+  if (s === 'CANCELADO PELA BLINDADA') return '<span class="pill nao">Cancelado</span>';
   return '<span class="pill aguard">Aguardando ligação</span>';
 }
 
@@ -2427,11 +2423,18 @@ function montarHistAvisos(){
     <input id="cad-busca-mor" placeholder="Digite Nome, QD, LT ou endereço..." oninput="buscarCadMorador()">
     <div id="cad-res-mor" class="lista"></div>
     <div id="cad-det" style="margin-top:12px"></div></div>`;
+  ligarCadBusca();
 }
 function buscarCadMorador(){
   const t = $('cad-busca-mor').value;
   if (!t.trim()) { $('cad-res-mor').innerHTML = ''; $('cad-det').innerHTML = ''; return; }
   renderLista('cad-res-mor', t, null, 'verContatosCadastro');
+}
+// Enter abre o primeiro morador da lista (ou o marcado com as setas)
+function ligarCadBusca(){
+  const campo = document.getElementById('cad-busca-mor');
+  if (!campo) return;
+  ligarTeclado('cad-busca-mor', 'cad-res-mor');
 }
 function verContatosCadastro(id){ verContatosVisitante(id, 'cad-det'); }
 function alternarFiltroCad(pref){ $(pref + '-filtro-menu').classList.toggle('oculto'); }
