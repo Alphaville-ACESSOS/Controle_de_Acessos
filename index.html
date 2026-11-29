@@ -405,7 +405,7 @@ table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:8%}
     <div class="card">
       <h2 id="c-titulo">Buscar morador</h2>
       <p class="sub">Digite o nome, a QD e LT ou o endereço para ver os contatos e ligar. Use as setas e Enter para escolher.</p>
-      <input id="c-busca" placeholder="Buscar morador por nome, endereço, QD ou LT..." oninput="buscarCentral()">
+      <input id="c-busca" placeholder="Buscar morador por nome, endereço, QD ou LT..." oninput="buscaCentralInput()">
       <div id="c-res" class="lista"></div>
     </div>
     <div id="c-area">
@@ -428,7 +428,8 @@ table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:8%}
 
 <section id="cadastros" class="tela">
   <div class="wrap">
-        <div id="cad-hist-av-wrap"></div>
+        <div id="cad-busca-wrap"></div>
+    <div id="cad-hist-av-wrap"></div>
   </div>
 </section>
 
@@ -1074,9 +1075,6 @@ const ABAS_TELA = {
     { rotulo: 'Histórico de avisos', itens: () => [$('ch-hist-av-wrap')] },
     { rotulo: 'Veículos blindados', itens: () => [$('ch-veic-wrap')] }
   ],
-  cadastros: [
-    { rotulo: 'Histórico de avisos', itens: () => [$('cad-hist-av-wrap')] }
-  ]
 };
 function montarAbasTela(){
   Object.keys(ABAS_TELA).forEach(secao => {
@@ -1598,9 +1596,13 @@ function renderCentral(){
          <td>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</td></tr>`).join('')}</table>`
     : '<p class="mini">Nenhum acesso finalizado nesta portaria ainda.</p>';
 }
+// Só quando a pessoa digita: marca que a busca está ativa (ou que foi apagada)
+function buscaCentralInput(){
+  buscaCentralAtiva = !!$('c-busca').value.trim();
+  buscarCentral();
+}
 function buscarCentral(){
   const t = $('c-busca').value;
-  buscaCentralAtiva = !!t.trim();
   if (!t.trim()) { $('c-res').innerHTML = ''; atualizarAbaCentral(); return; }
   renderLista('c-res', t, null, 'atenderMorador');
   atualizarAbaCentral();
@@ -1836,13 +1838,13 @@ function buscarVisitante(){
   }
   renderLista('v-res', $('v-busca').value, null, 'verContatosVisitante');
 }
-function verContatosVisitante(id){
+function verContatosVisitante(id, alvo){
   const r = dados.residents.find(x => String(x.ID) === String(id));
   if (!r) return;
   const linhas = contatosDe(r).map(t => `<div class="titular"><span><strong>${t.ordem}º ${esc(t.nome || t.rotulo)}</strong>${t.tel ? ' - ' + esc(formatarTel(t.tel)) : ''}<br>
     <small class="mini">${esc(t.rotulo)} · ${esc(r['Endereco'])} · ${esc(qdLtLetras(r))}</small></span></div>`).join('')
     || '<p class="mini">Este morador não tem telefone cadastrado.</p>';
-  const det = $('v-det');
+  const det = $(alvo || 'v-det');
   det.innerHTML = `<div class="caixa-endereco">${esc(r['Endereco'])} · ${esc(qdLtLetras(r))}</div>
     <div style="margin-top:12px">${linhas}</div>`;
   det.classList.remove('oculto');
@@ -1913,6 +1915,7 @@ function lerTits(){
   return [...document.querySelectorAll('#m-tits .linha-tit')]
     .map((d, i) => ({ nome: d.querySelector('.tn').value.trim(), tel: d.querySelector('.tt').value.trim(), ord: Number(d.querySelector('.ord').value) || (i + 1), i: i }))
     .filter(t => t.nome || t.tel)
+    .sort((a, b) => a.ord - b.ord || a.i - b.i)
     .map(t => ({ nome: t.nome, tel: t.tel }));
 }
 // Ordem de ligação escolhida nas caixinhas (telefones, do 1º ao último)
@@ -2419,7 +2422,18 @@ function htmlHistAvisos(pref){
 }
 function montarHistAvisos(){
   ['cad', 'ph', 'ch'].forEach(p => { const w = $(p + '-hist-av-wrap'); if (w) w.innerHTML = htmlHistAvisos(p); });
+  const bw = $('cad-busca-wrap');
+  if (bw) bw.innerHTML = `<div class="card"><h2>Buscar morador</h2><p class="sub">Procure um morador para ver os contatos e corrigir o cadastro.</p>
+    <input id="cad-busca-mor" placeholder="Digite Nome, QD, LT ou endereço..." oninput="buscarCadMorador()">
+    <div id="cad-res-mor" class="lista"></div>
+    <div id="cad-det" style="margin-top:12px"></div></div>`;
 }
+function buscarCadMorador(){
+  const t = $('cad-busca-mor').value;
+  if (!t.trim()) { $('cad-res-mor').innerHTML = ''; $('cad-det').innerHTML = ''; return; }
+  renderLista('cad-res-mor', t, null, 'verContatosCadastro');
+}
+function verContatosCadastro(id){ verContatosVisitante(id, 'cad-det'); }
 function alternarFiltroCad(pref){ $(pref + '-filtro-menu').classList.toggle('oculto'); }
 function escolherFiltroCad(pref, v){
   cadFiltro[pref] = v;
