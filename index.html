@@ -1729,12 +1729,15 @@ function renderDet(){
 }
 // Sr. ou Sra. pelo primeiro nome (nomes femininos comuns terminam em A ou estão na lista abaixo)
 const NOMES_MASC_EM_A = ['LUCA', 'NICOLA', 'ELIAS', 'JONAS', 'JOSUA', 'JOSHUA', 'ISAIAS', 'ZACARIAS', 'MATIAS', 'TOBIAS', 'JOAQUIM', 'SERGIO', 'ANTONIO'];
-const NOMES_FEM_OUTROS = ['ALICE', 'BEATRIZ', 'ISABEL', 'RAQUEL', 'MABEL', 'NOEMI', 'LIZ', 'RUTH', 'YARA', 'ESTER', 'ESTHER', 'DEBORA', 'DIANE', 'SIMONE', 'ROSE', 'MARLENE', 'BEATRICE', 'ANNE', 'IRENE', 'IRIS', 'CLARICE', 'ELIZE', 'DANIELE', 'RAFAELE', 'GIOVANNE'];
+const NOMES_FEM_OUTROS = ['ALICE', 'BEATRIZ', 'ISABEL', 'RAQUEL', 'MABEL', 'NOEMI', 'LIZ', 'RUTH', 'YARA', 'ESTER', 'ESTHER', 'DEBORA', 'DIANE', 'SIMONE', 'ROSE', 'MARLENE', 'BEATRICE', 'ANNE', 'IRENE', 'IRIS', 'CLARICE', 'ELIZE', 'DANIELE', 'RAFAELE', 'GIOVANNE', 'CARMEN', 'MIRIAN', 'YVONE', 'IVONE', 'JOYCE', 'NAIR', 'ELAINE', 'DEBORAH', 'MEIRE', 'SOLANGE', 'CLAUDINE', 'JANINE', 'MICHELE', 'KARINE', 'ANITA', 'NICOLE', 'KIMBERLY', 'ADRIELE', 'RAYANE', 'ELOISA', 'ELOISE', 'HELOISE', 'LORRANE', 'LAIS', 'BRUNA', 'JENIFER', 'JENNIFER', 'STEPHANIE'];
+// Sra. para nomes femininos (terminam em A, Y ou em terminações comuns de nomes femininos, ou estão na lista)
 function tratamento(nomeCompleto){
-  const primeiro = semAcento(String(nomeCompleto || '').trim().split(/\s+/)[0] || '').toUpperCase();
-  if (!primeiro) return 'Sr.';
-  if (NOMES_MASC_EM_A.includes(primeiro)) return 'Sr.';
-  if (primeiro.endsWith('A') || NOMES_FEM_OUTROS.includes(primeiro)) return 'Sra.';
+  const p = semAcento(String(nomeCompleto || '').trim().split(/\s+/)[0] || '').toUpperCase();
+  if (!p) return 'Sr.';
+  if (NOMES_MASC_EM_A.includes(p)) return 'Sr.';
+  if (NOMES_FEM_OUTROS.includes(p)) return 'Sra.';
+  if (p.endsWith('A') || p.endsWith('Y')) return 'Sra.';
+  if (/(INE|ANE|ENE|ELE|ELI|ISE|LENE|IE|ILDE|ENA|ETE)$/.test(p)) return 'Sra.';
   return 'Sr.';
 }
 function saudacao(){
