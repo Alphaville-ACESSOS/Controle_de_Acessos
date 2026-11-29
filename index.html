@@ -666,6 +666,31 @@ const waLink = tel => { let d = String(tel || '').replace(/\D/g, ''); if (d.leng
 const pq = v => { const s = String(v == null ? '' : v).trim(); return /^\d{1,2}$/.test(s) ? s.padStart(2, '0') : s; };
 // Exibição: nomes longos cortados (a busca continua usando o nome inteiro)
 const curto = (s, max = 60) => { const x = String(s || ''); return x.length > max ? x.slice(0, max).trimEnd() + '…' : x; };
+// Caixinha de status (LOTE VAGO, RESIDÊNCIA, EM OBRA, EM REFORMA): muda na agenda
+const STATUS_OPCOES = ['LOTE VAGO', 'RESIDÊNCIA', 'EM OBRA', 'EM REFORMA'];
+function statusSelect(r){
+  const atual = String(r.Status || '').trim().toUpperCase();
+  const opcoes = STATUS_OPCOES.map(s => `<option value="${s}" ${s === atual ? 'selected' : ''}>${s}</option>`).join('');
+  return `<select onchange="mudarStatusRapido('${esc(r.ID)}', this.value)">${opcoes}</select>`;
+}
+async function mudarStatusRapido(id, novo){
+  const r = dados.residents.find(x => String(x.ID) === String(id));
+  if (!r) return;
+  const tits = titularesDe(r).map(x => ({ nome: x.nome, tel: x.tel }));
+  try {
+    const j = await api({ action: 'saveResident', resident: {
+      ID: r.ID, portaria: r.Portaria, qd: r['Quadra (QD)'], lt: r['Lote (LT)'],
+      endereco: r.Endereco, status: novo, fixo: r['Telefone Fixo'] || '', titulares: tits
+    } });
+    if (j.status !== 'success') throw new Error(j.message);
+    toast('Status alterado na agenda.');
+    await carregarDados(false);
+    renderTela();
+  } catch (e) {
+    toast('Não consegui mudar o status: ' + e.message);
+    renderTela();
+  }
+}
 const titularesDe = r => { try { return JSON.parse(r['Titulares (JSON)'] || '[]'); } catch (e) { return []; } };
 const nomesDe = r => titularesDe(r).map(t => t.nome).filter(Boolean).join(' / ') || 'Sem nome';
 
@@ -999,6 +1024,12 @@ function copiarCpf(){
 
 // ===== Abas das telas: cada botão mostra só o seu campo (botões fixos no topo) =====
 const cartaoDe = id => { const el = $(id); return el ? el.closest('.card') : null; };
+// A busca da Blindada só mostra o atendimento depois de digitar algo no campo
+let buscaCentralAtiva = false;
+function atualizarAbaCentral(){
+  const c = $('central');
+  if (c && c.classList.contains('ativa')) trocarAbaTela('central', +(c.dataset.aba || 0));
+}
 const ABAS_TELA = {
   portaria: [
     { rotulo: 'Registro de entrada', itens: () => [cartaoDe('p-nome'), $('p-ultimas')] },
@@ -1008,7 +1039,7 @@ const ABAS_TELA = {
   ],
   central: [
     { rotulo: 'Solicitações', itens: () => [$('fila-topo'), $('c-area')] },
-    { rotulo: 'Buscar morador', itens: () => [cartaoDe('c-busca'), $('c-area')] },
+    { rotulo: 'Buscar morador', itens: () => [cartaoDe('c-busca'), (cDet && cDet.consulta && buscaCentralAtiva) ? $('c-area') : null] },
     { rotulo: 'Histórico dos acessos', itens: () => [cartaoDe('c-hist')] },
     { rotulo: 'Histórico de avisos', itens: () => [$('ch-hist-av-wrap')] },
     { rotulo: 'Veículos blindados', itens: () => [$('ch-veic-wrap')] }
@@ -1329,7 +1360,7 @@ function renderListaP(){
          <button class="btn cinza peq" onclick="limparMoradorP()">Limpar todos</button></div>` +
       pMores.map((m, i) => `<div class="item sel"><div class="flex">
         <div><strong>${esc(curto(nomesDe(m)))}</strong><br><small class="mini">${esc(m['Endereco'])}</small></div>
-        <div><span class="qd">${esc(qdLtDe(m))}</span>
+        <div><span class="qd">${esc(qdLtLetras(m))}</span>
         <button class="btn cinza peq" onclick="removerMorador(${i})">Remover</button></div></div>
         <input class="obs-morador" value="${esc(obsRascunho[String(m.ID)] || '')}" oninput="obsRascunho['${esc(m.ID)}']=this.value" placeholder="Observação deste morador (Enter envia para a Observação)" onkeydown="obsMorador(event, ${i})" style="margin-top:8px"></div>`).join('')
     : '';
@@ -1428,7 +1459,7 @@ function renderHistorico(){
   $('p-hist').innerHTML = itens.length
     ? `<table><tr><th>Hora</th><th>Visitante / Prestador</th><th>Assunto</th><th>Destino (QD/LT - Endereço)</th><th>Morador</th><th>Contato</th><th>Status final</th><th>Observação</th></tr>
        ${itens.map(l => `<tr><td>${esc(l['Data/Hora Resposta'] || l['Data/Hora Solicitação'])}</td><td><strong>${esc(l['Visitante/Prestador'])}</strong></td>
-         <td>${esc(l['Assunto'])}</td><td>QD ${esc(pq(l['QD']))} / LT ${esc(pq(l['LT']))} - ${esc(l['Endereco'])}</td>
+         <td>${esc(l['Assunto'])}</td><td>QD ${esc(pq(l['QD']))} • LT ${esc(pq(l['LT']))} - ${esc(l['Endereco'])}</td>
          <td>${esc(curto(l['Morador Nome']))}</td><td>${potinhos(l['Contato Ligado'])}</td>
          <td>${badge(l['Status'])}</td><td>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</td></tr>`).join('')}</table>`
     : '<p class="mini">Nenhum acesso finalizado nesta portaria ainda.</p>';
@@ -1531,7 +1562,7 @@ function renderCentral(){
        ${itens.map(l => `<tr><td>${esc(l['Data/Hora Resposta'] || l['Data/Hora Solicitação'])}</td>
          <td>${esc(l['Operador'] || '-')}</td>
          <td><strong>${esc(l['Visitante/Prestador'])}</strong></td><td>${esc(l['Assunto'])}</td>
-         <td>${esc(curto(l['Morador Nome']))}<br><small class="mini">QD ${esc(pq(l['QD']))} / LT ${esc(pq(l['LT']))}</small></td>
+         <td>${esc(curto(l['Morador Nome']))}<br><small class="mini">QD ${esc(pq(l['QD']))} • LT ${esc(pq(l['LT']))}</small></td>
          <td>${potinhos(l['Contato Ligado'])}</td><td>${esc(l['Operador Blindada'] || '-')}</td>
          <td>${badge(l['Status'])}</td>
          <td>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</td></tr>`).join('')}</table>`
@@ -1539,8 +1570,10 @@ function renderCentral(){
 }
 function buscarCentral(){
   const t = $('c-busca').value;
-  if (!t.trim()) { $('c-res').innerHTML = ''; return; }
+  buscaCentralAtiva = !!t.trim();
+  if (!t.trim()) { $('c-res').innerHTML = ''; atualizarAbaCentral(); return; }
   renderLista('c-res', t, null, 'atenderMorador');
+  atualizarAbaCentral();
 }
 function atenderPendente(prot){
   if (!podeLigar()) { toast('Só a Blindada (ou o administrador) pode atender as ligações.'); return; }
@@ -1560,6 +1593,7 @@ function atenderMorador(id){
 }
 function abrirDet(d){
   cDet = Object.assign({ ligados: [], obs: '', nome: d.visitante || '', comLigar: podeLigar() }, d);
+  atualizarAbaCentral();
   if (d.qd) {
     const k = chaveCasa(d.qd, d.lt);
     if (!casasSel.includes(k)) casasSel.push(k);
@@ -1611,7 +1645,7 @@ function potinhos(txt){
 function renderDet(){
   const d = cDet;
   const contatos = d.morador ? contatosDe(d.morador) : [];
-  const local = ' · ' + esc(d.end) + ' · ' + esc(d.morador ? qdLtDe(d.morador) : pq(d.qd) + ' ' + pq(d.lt));
+  const local = ' · ' + esc(d.end) + ' · ' + esc(d.morador ? qdLtLetras(d.morador) : 'QD ' + pq(d.qd) + ' • LT ' + pq(d.lt));
   const linhas = contatos.length
     ? contatos.map((t, i) => `<div class="titular">
         <span><strong>${esc(t.nome || t.rotulo)}</strong>${t.tel ? ' - ' + esc(formatarTel(t.tel)) : ''}<br>
@@ -1620,7 +1654,7 @@ function renderDet(){
       </div>`).join('')
     : '<p class="mini">Este morador não tem telefone cadastrado.</p>';
   const topo = d.consulta
-    ? `<div class="caixa-endereco">${esc(d.end || (d.morador && d.morador.Endereco) || '')} · ${esc(d.morador ? qdLtDe(d.morador) : pq(d.qd) + ' ' + pq(d.lt))}</div>`
+    ? `<div class="caixa-endereco">${esc(d.end || (d.morador && d.morador.Endereco) || '')} · ${esc(d.morador ? qdLtLetras(d.morador) : 'QD ' + pq(d.qd) + ' • LT ' + pq(d.lt))}</div>`
     : d.tipo === 'prot'
     ? `<h2>${esc(d.visitante)}</h2>
        <p><strong>${esc(d.assunto)}</strong></p>
@@ -1631,7 +1665,7 @@ function renderDet(){
   if (d.consulta) {
     $('c-det').innerHTML = `
     <h2>${esc(nomesDe(d.morador))}</h2>
-    <p class="mini">${esc(d.end)} · ${esc(qdLtDe(d.morador))}</p>
+    <p class="mini">${esc(d.end)} · ${esc(qdLtLetras(d.morador))}</p>
     <div style="margin-top:12px">${linhas}</div>
     <div style="margin-top:12px"><button class="btn cinza" onclick="fecharDet()">Fechar</button></div>`;
     return;
@@ -1769,16 +1803,17 @@ function verContatosVisitante(id){
   const r = dados.residents.find(x => String(x.ID) === String(id));
   if (!r) return;
   const linhas = contatosDe(r).map(t => `<div class="titular"><span><strong>${esc(t.nome || t.rotulo)}</strong>${t.tel ? ' - ' + esc(formatarTel(t.tel)) : ''}<br>
-    <small class="mini">${esc(t.rotulo)} · ${esc(r['Endereco'])} · ${esc(qdLtDe(r))}</small></span></div>`).join('')
+    <small class="mini">${esc(t.rotulo)} · ${esc(r['Endereco'])} · ${esc(qdLtLetras(r))}</small></span></div>`).join('')
     || '<p class="mini">Este morador não tem telefone cadastrado.</p>';
   const det = $('v-det');
-  det.innerHTML = `<div class="caixa-endereco">${esc(r['Endereco'])} · ${esc(qdLtDe(r))}</div>
+  det.innerHTML = `<div class="caixa-endereco">${esc(r['Endereco'])} · ${esc(qdLtLetras(r))}</div>
     <div style="margin-top:12px">${linhas}</div>`;
   det.classList.remove('oculto');
 }
 function fecharDet(){
   if (cDet && cDet.qd) casasSel = casasSel.filter(k => k !== chaveCasa(cDet.qd, cDet.lt));
   cDet = null;
+  atualizarAbaCentral();
   renderAvisos();
   $('c-det').classList.add('oculto');
   $('c-det').innerHTML = '';
@@ -1837,12 +1872,12 @@ function renderMoradores(){
   const lista = dados.residents.filter(r => (!pf || r.Portaria === pf) &&
     (!f || [nomesDe(r), r['Endereco'], r['Quadra (QD)'], r['Lote (LT)']].join(' ').toLowerCase().includes(f)));
   const cel = t => t ? `<div class="tit-nome">${esc(t.nome || '-')}${t.tel ? ' - ' + esc(formatarTel(t.tel)) : ''}</div>` : '-';
-  $('tab-mor').innerHTML = `<table><tr><th>Portaria</th><th>QD / LT</th><th>Endereço</th><th>Telefone fixo</th><th>Titular 1 (WhatsApp)</th><th>Titular 2 (WhatsApp)</th><th>Titular 3 (WhatsApp)</th><th>Ações</th></tr>
+  $('tab-mor').innerHTML = `<table><tr><th>Portaria</th><th>QD / LT</th><th>Endereço</th><th>Status</th><th>Telefone fixo</th><th>Titular 1 (WhatsApp)</th><th>Titular 2 (WhatsApp)</th><th>Titular 3 (WhatsApp)</th><th>Ações</th></tr>
     ${lista.map(r => {
       const ts = titularesDe(r);
       const fixo = r['Telefone Fixo'] ? esc(formatarTel(r['Telefone Fixo'])) : '';
       return `<tr><td>${esc(r.Portaria || '-')}</td><td><span class="qdbadge">${esc(qdLtDe(r))}</span></td>
-        <td>${esc(r['Endereco'])}</td><td>${fixo}</td><td>${cel(ts[0])}</td><td>${cel(ts[1])}</td><td>${cel(ts[2])}</td>
+        <td>${esc(r['Endereco'])}</td><td>${statusSelect(r)}</td><td>${fixo}</td><td>${cel(ts[0])}</td><td>${cel(ts[1])}</td><td>${cel(ts[2])}</td>
         <td><button class="btn cinza peq" onclick="editarMorador('${esc(r.ID)}')">Editar</button></td></tr>`;
     }).join('')}</table>`;
 }
@@ -1991,7 +2026,7 @@ function renderRegistros(){
     ? `<table><tr><th>Protocolo</th><th>Data/Hora</th><th>Visitante / Assunto</th><th>Morador (QD/LT)</th><th>Contato ligado</th><th>Operador</th><th>Portaria</th><th>Status</th><th>Observações</th></tr>
        ${r.map(l => `<tr><td><strong>${esc(l['Protocolo'])}</strong></td><td>${esc(l['Data/Hora Solicitação'])}</td>
          <td><strong>${esc(l['Visitante/Prestador'])}</strong><br><small class="mini">${esc(l['Assunto'])}</small></td>
-         <td>${esc(curto(l['Morador Nome']))}<br><small class="mini">QD ${esc(pq(l['QD']))} / LT ${esc(pq(l['LT']))}</small></td>
+         <td>${esc(curto(l['Morador Nome']))}<br><small class="mini">QD ${esc(pq(l['QD']))} • LT ${esc(pq(l['LT']))}</small></td>
          <td>${potinhos(l['Contato Ligado'])}</td><td>${esc(l['Operador'] || '-')}</td><td>${esc(l['Portaria'] || '-')}</td>
          <td>${badge(l['Status'])}</td>
          <td>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</td></tr>`).join('')}</table>`
@@ -2227,7 +2262,7 @@ function fmtBR(iso){
 function buscarMoradorAviso(){
   if (avSel) {
     $('av-lista').innerHTML = `<div class="item sel"><div class="flex">
-      <div><strong>${esc(curto(nomesDe(avSel)))}</strong><br><small class="mini">${esc(avSel['Endereco'])} · ${esc(qdLtDe(avSel))}</small></div>
+      <div><strong>${esc(curto(nomesDe(avSel)))}</strong><br><small class="mini">${esc(avSel['Endereco'])} · ${esc(qdLtLetras(avSel))}</small></div>
       <button class="btn cinza peq" onclick="trocarMoradorAviso()">Trocar</button></div></div>`;
     return;
   }
@@ -2237,7 +2272,7 @@ function buscarMoradorAviso(){
   $('av-lista').innerHTML = lista.length
     ? lista.map(r => `<div class="item" onclick="escolherMoradorAviso('${esc(r.ID)}')">
         <strong>${esc(curto(nomesDe(r)))}</strong><br>
-        <small class="mini">${esc(r['Endereco'])} · ${esc(qdLtDe(r))}</small></div>`).join('')
+        <small class="mini">${esc(r['Endereco'])} · ${esc(qdLtLetras(r))}</small></div>`).join('')
     : '<p class="mini">Nenhum morador desta portaria encontrado.</p>';
 }
 function escolherMoradorAviso(id){
@@ -2332,7 +2367,7 @@ function renderHistAvisos(pref){
   el.innerHTML = lista.length
     ? `<table class="hist-av"><tr><th>Data</th><th>Portaria</th><th>Setor</th><th>Operador</th><th>Morador</th><th>Observação</th><th>Situação</th></tr>
        ${lista.map(a => `<tr onclick="verAviso('${esc(a['Protocolo'])}')"><td>${esc(a['Data/Hora'])}</td><td>${esc(a['Portaria'])}</td><td>${esc(a['Setor'])}</td><td>${esc(a['Operador'])}</td>
-         <td>${esc(curto(a['Morador Nome']))}<br><small class="mini">QD ${esc(pq(a['QD']))} / LT ${esc(pq(a['LT']))}</small></td>
+         <td>${esc(curto(a['Morador Nome']))}<br><small class="mini">QD ${esc(pq(a['QD']))} • LT ${esc(pq(a['LT']))}</small></td>
          <td title="${esc(a['Observacao'])}">${esc(a['Observacao'])}</td><td>${avisoFinalizado(a) ? '<span class="sit-fin">' + (String(a['Status']).toUpperCase() === 'EXCLUIDO' ? 'Excluído' : 'Finalizado') + '</span>' : '<span class="sit-ativo">Ativo</span>'}</td></tr>`).join('')}</table>`
     : '<p class="mini">Nenhum aviso encontrado.</p>';
 }
@@ -2347,7 +2382,7 @@ function renderAvisosTodos(id){
   $(id).innerHTML = lista.length
     ? `<table><tr><th>Data</th><th>Setor</th><th>Operador</th><th>Morador</th><th>Observação</th></tr>
        ${lista.map(a => `<tr><td>${esc(a['Data/Hora'])}</td><td>${esc(a['Setor'])}</td><td>${esc(a['Operador'])}</td>
-         <td>${esc(curto(a['Morador Nome']))}<br><small class="mini">QD ${esc(pq(a['QD']))} / LT ${esc(pq(a['LT']))}</small></td>
+         <td>${esc(curto(a['Morador Nome']))}<br><small class="mini">QD ${esc(pq(a['QD']))} • LT ${esc(pq(a['LT']))}</small></td>
          <td>${esc(a['Observacao'])}</td></tr>`).join('')}</table>`
     : '<p class="mini">Nenhum aviso nos últimos 3 dias.</p>';
 }
@@ -2399,7 +2434,7 @@ function renderAvisosAdmin(){
   $('tab-av').innerHTML = lista.length
     ? `<table><tr><th>Data/Hora</th><th>Setor</th><th>Operador</th><th>Portaria</th><th>Morador</th><th>QD/LT</th><th>Observação</th><th>Status</th></tr>
        ${lista.map(a => `<tr><td>${esc(a['Data/Hora'])}</td><td>${esc(a['Setor'])}</td><td>${esc(a['Operador'])}</td>
-         <td>${esc(a['Portaria'])}</td><td>${esc(curto(a['Morador Nome']))}</td><td>QD ${esc(pq(a['QD']))} / LT ${esc(pq(a['LT']))}</td>
+         <td>${esc(a['Portaria'])}</td><td>${esc(curto(a['Morador Nome']))}</td><td>QD ${esc(pq(a['QD']))} • LT ${esc(pq(a['LT']))}</td>
          <td>${esc(a['Observacao'])}</td><td>${a['Status'] === 'FINALIZADO' ? 'Finalizado' : 'Ativo'}</td></tr>`).join('')}</table>`
     : '<p class="mini">Nenhum aviso com esses filtros.</p>';
   $('tab-av').insertAdjacentHTML('afterbegin', gestaoAvisosHtml());
