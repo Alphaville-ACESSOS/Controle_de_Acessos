@@ -294,6 +294,10 @@ table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:8%}
 #tab-mor table{table-layout:auto}
 #m-tits .linha-tit{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 #m-tits .linha-tit select.ord{width:64px;flex:0 0 64px;font-weight:800}
+#p-hist table,#c-hist table{width:100%;table-layout:auto}
+#p-hist td,#c-hist td,#p-hist th,#c-hist th{white-space:normal;word-break:break-word}
+#p-hist tr[onclick],#c-hist tr[onclick]{cursor:pointer}
+#p-hist tr[onclick]:hover,#c-hist tr[onclick]:hover{background:rgba(142,209,59,.14)}
 </style>
 </head>
 <body>
@@ -1486,7 +1490,7 @@ function renderHistorico(){
     .slice().reverse().slice(0, busca ? 300 : 20);
   $('p-hist').innerHTML = itens.length
     ? `<table><tr><th>Hora</th><th>Hora final</th><th>Visitante / Prestador</th><th>Assunto</th><th>Destino (QD/LT - Endereço)</th><th>Morador</th><th>Contato</th><th>Op. Blindada</th><th>Status final</th><th>Observação</th></tr>
-       ${itens.map(l => `<tr><td>${esc(l['Data/Hora Solicitação'] || '-')}</td><td>${esc(l['Data/Hora Resposta'] || '-')}</td><td><strong>${esc(l['Visitante/Prestador'])}</strong></td>
+       ${itens.map(l => `<tr onclick="verRegistro('${esc(l['Protocolo'])}')"><td>${esc(l['Data/Hora Solicitação'] || '-')}</td><td>${esc(l['Data/Hora Resposta'] || '-')}</td><td><strong>${esc(l['Visitante/Prestador'])}</strong></td>
          <td>${esc(l['Assunto'])}</td><td>QD ${esc(pq(l['QD']))} • LT ${esc(pq(l['LT']))} - ${esc(l['Endereco'])}</td>
          <td>${esc(curto(l['Morador Nome']))}</td><td>${potinhos(l['Contato Ligado'])}</td>
          <td>${esc(opBlindadaTexto(l))}</td><td>${badge(l['Status'])}</td><td>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</td></tr>`).join('')}</table>`
@@ -1587,7 +1591,7 @@ function renderCentral(){
     .slice().reverse().slice(0, busca ? 300 : 30);
   $('c-hist').innerHTML = itens.length
     ? `<table><tr><th>Hora</th><th>Hora final</th><th>Operador do visitante</th><th>Visitante / Prestador</th><th>Assunto</th><th>Morador</th><th>Contato ligado</th><th>Op. Blindada</th><th>Status final</th><th>Observação</th></tr>
-       ${itens.map(l => `<tr><td>${esc(l['Data/Hora Solicitação'] || '-')}</td><td>${esc(l['Data/Hora Resposta'] || '-')}</td>
+       ${itens.map(l => `<tr onclick="verRegistro('${esc(l['Protocolo'])}')"><td>${esc(l['Data/Hora Solicitação'] || '-')}</td><td>${esc(l['Data/Hora Resposta'] || '-')}</td>
          <td>${esc(l['Operador'] || '-')}</td>
          <td><strong>${esc(l['Visitante/Prestador'])}</strong></td><td>${esc(l['Assunto'])}</td>
          <td>${esc(curto(l['Morador Nome']))}<br><small class="mini">QD ${esc(pq(l['QD']))} • LT ${esc(pq(l['LT']))}</small></td>
@@ -2236,6 +2240,28 @@ function verAviso(prot){
   $('av-ver').classList.remove('oculto');
 }
 function fecharVerAviso(){ $('av-ver').classList.add('oculto'); }
+// Pop-up com os detalhes de um registro do histórico de acessos
+function verRegistro(prot){
+  const l = (dados.logs || []).find(x => String(x['Protocolo']) === String(prot));
+  if (!l) return;
+  const campo = (rot, val) => `<div style="margin:6px 0"><strong>${rot}:</strong> ${esc(val || '-')}</div>`;
+  $('av-ver-corpo').innerHTML = `
+    <h2 style="margin-bottom:10px">Registro de acesso</h2>
+    ${campo('Protocolo', l['Protocolo'])}
+    ${campo('Hora da solicitação', l['Data/Hora Solicitação'])}
+    ${campo('Hora final', l['Data/Hora Resposta'])}
+    ${campo('Operador do visitante', l['Operador'])}
+    ${campo('Visitante / Prestador', l['Visitante/Prestador'])}
+    ${campo('Assunto', l['Assunto'])}
+    ${campo('Morador', l['Morador Nome'])}
+    ${campo('Destino', 'QD ' + pq(l['QD']) + ' • LT ' + pq(l['LT']) + ' - ' + (l['Endereco'] || ''))}
+    ${campo('Contato ligado', String(l['Contato Ligado'] || '').split(' / ').join(', '))}
+    ${campo('Op. Blindada', l['Operador Blindada'])}
+    ${campo('Status final', l['Status'] === 'CANCELADO PELA BLINDADA' ? 'Cancelado' : l['Status'])}
+    <div style="margin:6px 0"><strong>Observação:</strong><br>${esc([l['Observacoes'], l['Observacao Blindada']].filter(Boolean).join(' | ') || '-')}</div>
+    <div style="text-align:right;margin-top:14px"><button class="btn cinza" onclick="fecharVerAviso()">Fechar</button></div>`;
+  $('av-ver').classList.remove('oculto');
+}
 function renderAvisos(){
   ajustarCabecalho();
   const visivel = !!me && ['portaria', 'central'].some(id => $(id).classList.contains('ativa'));
