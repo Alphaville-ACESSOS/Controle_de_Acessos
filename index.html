@@ -286,6 +286,8 @@ table.hist-av th:nth-child(4),table.hist-av td:nth-child(4){width:12%}
 table.hist-av th:nth-child(5),table.hist-av td:nth-child(5){width:20%}
 table.hist-av th:nth-child(6),table.hist-av td:nth-child(6){width:26%}
 table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:8%}
+#tab-mor .st-pill{float:none;margin:0;font-size:.95rem;font-weight:800;padding:6px 12px;border-radius:10px;white-space:nowrap;display:inline-block;min-width:130px;text-align:center}
+#tab-mor table{table-layout:auto}
 </style>
 </head>
 <body>
@@ -1872,12 +1874,12 @@ function renderMoradores(){
   const lista = dados.residents.filter(r => (!pf || r.Portaria === pf) &&
     (!f || [nomesDe(r), r['Endereco'], r['Quadra (QD)'], r['Lote (LT)']].join(' ').toLowerCase().includes(f)));
   const cel = t => t ? `<div class="tit-nome">${esc(t.nome || '-')}${t.tel ? ' - ' + esc(formatarTel(t.tel)) : ''}</div>` : '-';
-  $('tab-mor').innerHTML = `<table><tr><th>Portaria</th><th>QD / LT</th><th>Endereço</th><th>Status</th><th>Telefone fixo</th><th>Titular 1 (WhatsApp)</th><th>Titular 2 (WhatsApp)</th><th>Titular 3 (WhatsApp)</th><th>Ações</th></tr>
+  $('tab-mor').innerHTML = `<table><tr><th>Portaria</th><th>QD / LT</th><th>Endereço</th><th style="min-width:150px">Status</th><th>Telefone fixo</th><th>Titular 1 (WhatsApp)</th><th>Titular 2 (WhatsApp)</th><th>Titular 3 (WhatsApp)</th><th>Ações</th></tr>
     ${lista.map(r => {
       const ts = titularesDe(r);
       const fixo = r['Telefone Fixo'] ? esc(formatarTel(r['Telefone Fixo'])) : '';
       return `<tr><td>${esc(r.Portaria || '-')}</td><td><span class="qdbadge">${esc(qdLtDe(r))}</span></td>
-        <td>${esc(r['Endereco'])}</td><td>${statusSelect(r)}</td><td>${fixo}</td><td>${cel(ts[0])}</td><td>${cel(ts[1])}</td><td>${cel(ts[2])}</td>
+        <td>${esc(r['Endereco'])}</td><td>${statusPill(r)}</td><td>${fixo}</td><td>${cel(ts[0])}</td><td>${cel(ts[1])}</td><td>${cel(ts[2])}</td>
         <td><button class="btn cinza peq" onclick="editarMorador('${esc(r.ID)}')">Editar</button></td></tr>`;
     }).join('')}</table>`;
 }
