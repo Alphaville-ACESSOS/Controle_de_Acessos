@@ -691,7 +691,7 @@ async function mudarStatusRapido(id, novo){
   try {
     const j = await api({ action: 'saveResident', resident: {
       ID: r.ID, portaria: r.Portaria, qd: r['Quadra (QD)'], lt: r['Lote (LT)'],
-      endereco: r.Endereco, status: novo, fixo: r['Telefone Fixo'] || '', titulares: tits
+      endereco: r.Endereco, status: novo, fixo: r['Telefone Fixo'] || '', titulares: tits, ordem: r.OrdemLigacao || []
     } });
     if (j.status !== 'success') throw new Error(j.message);
     toast('Status alterado na agenda.');
@@ -703,6 +703,23 @@ async function mudarStatusRapido(id, novo){
   }
 }
 const titularesDe = r => { try { return JSON.parse(r['Titulares (JSON)'] || '[]'); } catch (e) { return []; } };
+// Ordem de ligação: número de cada pessoa na caixinha (1 = primeiro a ligar)
+function ordensAtuais(r){
+  const ordem = (r.OrdemLigacao || []).map(d => soDigitos(d));
+  const itens = titularesDe(r).map((t, i) => ({ i: i, pos: ordem.indexOf(soDigitos(t.tel)) }));
+  const comPos = itens.filter(x => x.pos >= 0).sort((a, b) => a.pos - b.pos);
+  const semPos = itens.filter(x => x.pos < 0);
+  const ords = {};
+  [...comPos, ...semPos].forEach((x, k) => { ords[x.i] = k + 1; });
+  return ords;
+}
+// Titulares na ordem de ligação (1, 2, 3...). A agenda continua com a ordem original.
+function titularesLigacao(r){
+  const ords = ordensAtuais(r);
+  return titularesDe(r).map((t, i) => ({ t: t, ord: ords[i], i: i }))
+    .sort((a, b) => a.ord - b.ord || a.i - b.i)
+    .map(x => x.t);
+}
 const nomesDe = r => titularesDe(r).map(t => t.nome).filter(Boolean).join(' / ') || 'Sem nome';
 
 // Telefones: formato de celular (DDD + 9 + 8 números) ou fixo (DDD + 8 números)
@@ -1245,7 +1262,7 @@ function renderUltimas(){
 // Nome do titular 1 do morador da solicitação (o card mostra só ele)
 function nomeTitular1(l){
   const rm = dados.residents.find(x => String(x.ID) === String(l['Morador ID']));
-  const t1 = rm ? titularesDe(rm)[0] : null;
+  const t1 = rm ? titularesLigacao(rm)[0] : null;
   return (t1 && t1.nome) ? t1.nome : l['Morador Nome'];
 }
 function ajustarCabecalho(){
@@ -1631,7 +1648,7 @@ function ehFixo(tel){
 function contatosDe(r){
   const lista = [];
   if (r['Telefone Fixo']) lista.push({ rotulo: 'Telefone fixo', nome: '', tel: r['Telefone Fixo'] });
-  titularesDe(r).forEach((t, i) => {
+  titularesLigacao(r).forEach((t, i) => {
     lista.push({ rotulo: 'Titular ' + (i + 1), nome: t.nome || '', tel: t.tel || '' });
   });
   return lista;
@@ -1887,8 +1904,15 @@ function lerTits(){
   return [...document.querySelectorAll('#m-tits .linha-tit')]
     .map((d, i) => ({ nome: d.querySelector('.tn').value.trim(), tel: d.querySelector('.tt').value.trim(), ord: Number(d.querySelector('.ord').value) || (i + 1), i: i }))
     .filter(t => t.nome || t.tel)
-    .sort((a, b) => a.ord - b.ord || a.i - b.i)
     .map(t => ({ nome: t.nome, tel: t.tel }));
+}
+// Ordem de ligação escolhida nas caixinhas (telefones, do 1º ao último)
+function lerOrdemDigits(){
+  return [...document.querySelectorAll('#m-tits .linha-tit')]
+    .map((d, i) => ({ d: soDigitos(d.querySelector('.tt').value), ord: Number(d.querySelector('.ord').value) || (i + 1), i: i }))
+    .filter(x => x.d)
+    .sort((a, b) => a.ord - b.ord || a.i - b.i)
+    .map(x => x.d);
 }
 
 // Moradores
@@ -1936,7 +1960,8 @@ function editarMorador(id){
   $('m-fixo').value = r['Telefone Fixo'] ? formatarTel(r['Telefone Fixo']) : '';
   ['m-portaria', 'm-qd', 'm-lt'].forEach(id => $(id).disabled = true);
   $('m-tits').innerHTML = '';
-  titularesDe(r).forEach((t, i) => addTit(t.nome, formatarTel(t.tel), i + 1));
+  const ords = ordensAtuais(r);
+  titularesDe(r).forEach((t, i) => addTit(t.nome, formatarTel(t.tel), ords[i]));
   if (!titularesDe(r).length) addTit();
   $('m-titulo').textContent = 'Editar morador';
   $('m-form').classList.remove('oculto');
@@ -1947,7 +1972,8 @@ async function salvarMorador(){
     ID: $('m-id').value, portaria: $('m-portaria').value,
     qd: $('m-qd').value.trim(), lt: $('m-lt').value.trim(),
     endereco: $('m-end').value.trim(), status: $('m-status').value, fixo: $('m-fixo').value.trim(),
-    titulares: lerTits()
+    titulares: lerTits(),
+    ordem: lerOrdemDigits()
   };
   if (!r.ID) { toast('Escolha um morador da lista e clique em Editar.'); return; }
   if (!r.portaria) { toast('Escolha a portaria (condomínio) do morador.'); return; }
