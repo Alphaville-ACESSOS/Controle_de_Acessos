@@ -287,13 +287,15 @@ table.hist-av th,table.hist-av td{overflow:hidden;white-space:nowrap;text-overfl
 table.hist-av tr{height:52px}
 table.hist-av tr[onclick]{cursor:pointer}
 table.hist-av tr[onclick]:hover{background:rgba(142,209,59,.14)}
-table.hist-av th:nth-child(1),table.hist-av td:nth-child(1){width:13%;white-space:nowrap}
-table.hist-av th:nth-child(2),table.hist-av td:nth-child(2){width:6%}
-table.hist-av th:nth-child(3),table.hist-av td:nth-child(3){width:8%}
-table.hist-av th:nth-child(4),table.hist-av td:nth-child(4){width:10%}
-table.hist-av th:nth-child(5),table.hist-av td:nth-child(5){width:23%;white-space:normal}
-table.hist-av th:nth-child(6),table.hist-av td:nth-child(6){width:33%;white-space:normal}
-table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:7%}
+table.hist-av th:nth-child(1),table.hist-av td:nth-child(1){width:11%;white-space:nowrap}
+table.hist-av th:nth-child(2),table.hist-av td:nth-child(2){width:11%;white-space:nowrap}
+table.hist-av th:nth-child(3),table.hist-av td:nth-child(3){width:6%}
+table.hist-av th:nth-child(4),table.hist-av td:nth-child(4){width:7%}
+table.hist-av th:nth-child(5),table.hist-av td:nth-child(5){width:9%}
+table.hist-av th:nth-child(6),table.hist-av td:nth-child(6){width:19%;white-space:normal}
+table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:22%;white-space:normal}
+table.hist-av th:nth-child(8),table.hist-av td:nth-child(8){width:7%}
+table.hist-av th:nth-child(9),table.hist-av td:nth-child(9){width:8%;white-space:normal}
 #tab-mor .st-pill{float:none;margin:0;font-size:.95rem;font-weight:800;padding:6px 12px;border-radius:10px;white-space:nowrap;display:inline-block;min-width:130px;text-align:center}
 #tab-mor table{table-layout:auto}
 #m-tits .linha-tit{display:flex;gap:8px;align-items:center;margin-bottom:8px}
@@ -302,6 +304,8 @@ table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:7%}
 #p-hist td,#c-hist td,#p-hist th,#c-hist th{white-space:normal;word-break:break-word}
 #p-hist tr[onclick],#c-hist tr[onclick]{cursor:pointer}
 #p-hist tr[onclick]:hover,#c-hist tr[onclick]:hover{background:rgba(142,209,59,.14)}
+select[id$="-periodo"]{width:auto;display:inline-block;min-width:0;max-width:100%}
+#p-hist-busca,#c-hist-busca,#ph-busca,#ch-busca,#cad-busca{max-width:380px}
 </style>
 </head>
 <body>
@@ -1485,6 +1489,8 @@ function selPortaria(id){
 function histFiltra(l, termo){
   const t = semAcento(termo).trim().replace(/\s+/g, ' ');
   if (!t) return true;
+  const parQL = t.match(/^(\d{1,2}) (\d{1,2})$/);
+  if (parQL) return pq(l['QD']) === pq(parQL[1]) && pq(l['LT']) === pq(parQL[2]);
   const campos = [l['Morador Nome'], l['Visitante/Prestador'], l['Assunto'], l['Endereco'], l['Operador'],
     pq(l['QD']) + ' ' + pq(l['LT']), 'qd ' + pq(l['QD']) + ' lt ' + pq(l['LT'])].join(' ').toLowerCase();
   return t.split(' ').every(w => campos.includes(w));
@@ -2493,6 +2499,24 @@ function escolherFiltroCad(pref, v){
   $(pref + '-filtro-menu').classList.add('oculto');
   renderHistAvisos(pref);
 }
+// Data final do aviso (finalizado à mão ou pelo tempo) e quem finalizou
+function fmtDataMs(ms){
+  if (!ms) return '-';
+  const d = new Date(ms), p = n => String(n).padStart(2, '0');
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function dataFinalAviso(a){
+  if (a['Data Finalizacao']) return a['Data Finalizacao'];
+  const pz = avisoPrazo(a);
+  if (pz !== null && Date.now() > pz && String(a['Status']).toUpperCase() !== 'EXCLUIDO') return fmtDataMs(pz);
+  return '-';
+}
+function opFinalizouAviso(a){
+  if (a['Finalizado Por']) return a['Finalizado Por'];
+  const pz = avisoPrazo(a);
+  if (pz !== null && Date.now() > pz && String(a['Status']).toUpperCase() !== 'EXCLUIDO') return 'Finalização automática';
+  return '-';
+}
 function renderHistAvisos(pref){
   const el = $(pref + '-avisos');
   if (!el) return;
@@ -2504,15 +2528,17 @@ function renderHistAvisos(pref){
     if (filtro === 'ativos' && fin) return false;
     if (filtro === 'finalizados' && !fin) return false;
     if (!t) return true;
+    const parQL = t.match(/^(\d{1,2}) (\d{1,2})$/);
+    if (parQL) return pq(a['QD']) === pq(parQL[1]) && pq(a['LT']) === pq(parQL[2]);
     const campos = [a['Portaria'], a['Morador Nome'], a['QD'], a['LT'], pq(a['QD']) + ' ' + pq(a['LT']), a['Endereco'],
       a['Setor'], a['Operador'], a['Observacao'], a['Status']].join(' ').toLowerCase();
     return t.split(' ').every(w => semAcento(campos).includes(w));
   });
   el.innerHTML = lista.length
-    ? `<table class="hist-av"><tr><th>Data</th><th>Portaria</th><th>Setor</th><th>Operador</th><th>Morador</th><th>Observação</th><th>Situação</th></tr>
-       ${lista.map(a => `<tr onclick="verAviso('${esc(a['Protocolo'])}')"><td>${esc(a['Data/Hora'])}</td><td>${esc(a['Portaria'])}</td><td>${esc(a['Setor'])}</td><td>${esc(a['Operador'])}</td>
+    ? `<table class="hist-av"><tr><th>Data</th><th>Data final</th><th>Portaria</th><th>Setor</th><th>Operador</th><th>Morador</th><th>Observação</th><th>Situação</th><th>Op. finalizou</th></tr>
+       ${lista.map(a => `<tr onclick="verAviso('${esc(a['Protocolo'])}')"><td>${esc(a['Data/Hora'])}</td><td>${esc(dataFinalAviso(a))}</td><td>${esc(a['Portaria'])}</td><td>${esc(a['Setor'])}</td><td>${esc(a['Operador'])}</td>
          <td>${esc(curto(a['Morador Nome']))}<br><small class="mini">QD ${esc(pq(a['QD']))} • LT ${esc(pq(a['LT']))}</small></td>
-         <td title="${esc(a['Observacao'])}">${esc(a['Observacao'])}</td><td>${avisoFinalizado(a) ? '<span class="sit-fin">' + (String(a['Status']).toUpperCase() === 'EXCLUIDO' ? 'Excluído' : 'Finalizado') + '</span>' : '<span class="sit-ativo">Ativo</span>'}</td></tr>`).join('')}</table>`
+         <td title="${esc(a['Observacao'])}">${esc(a['Observacao'])}</td><td>${avisoFinalizado(a) ? '<span class="sit-fin">' + (String(a['Status']).toUpperCase() === 'EXCLUIDO' ? 'Excluído' : 'Finalizado') + '</span>' : '<span class="sit-ativo">Ativo</span>'}</td><td>${esc(opFinalizouAviso(a))}</td></tr>`).join('')}</table>`
     : '<p class="mini">Nenhum aviso encontrado.</p>';
 }
 function renderCadastroAvisos(){ renderHistAvisos('cad'); }
