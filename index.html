@@ -123,9 +123,7 @@ html,body{height:100%;margin:0;overflow:hidden}
 #central .wrap{max-width:1000px}
 /* Computador com a tela inteira: usa o espaço disponível. Tela dividida (mais estreita) volta ao tamanho normal. */
 @media (min-width:1100px){
-  .wrap{max-width:none}
-  #portaria .wrap,#central .wrap{margin-left:236px;margin-right:24px}
-  #central .wrap{max-width:none}
+  #portaria.tela-larga .wrap,#central.tela-larga .wrap{max-width:none;margin-right:24px}
 }
 .btn.msg{background:#2563EB}
 .popup-central{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,41,15,.28);z-index:300;animation:fadeIn .2s ease}
@@ -289,13 +287,13 @@ table.hist-av th,table.hist-av td{overflow:hidden;white-space:nowrap;text-overfl
 table.hist-av tr{height:52px}
 table.hist-av tr[onclick]{cursor:pointer}
 table.hist-av tr[onclick]:hover{background:rgba(142,209,59,.14)}
-table.hist-av th:nth-child(1),table.hist-av td:nth-child(1){width:15%}
-table.hist-av th:nth-child(2),table.hist-av td:nth-child(2){width:9%}
-table.hist-av th:nth-child(3),table.hist-av td:nth-child(3){width:10%}
-table.hist-av th:nth-child(4),table.hist-av td:nth-child(4){width:12%}
-table.hist-av th:nth-child(5),table.hist-av td:nth-child(5){width:20%}
-table.hist-av th:nth-child(6),table.hist-av td:nth-child(6){width:26%}
-table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:8%}
+table.hist-av th:nth-child(1),table.hist-av td:nth-child(1){width:13%;white-space:nowrap}
+table.hist-av th:nth-child(2),table.hist-av td:nth-child(2){width:6%}
+table.hist-av th:nth-child(3),table.hist-av td:nth-child(3){width:8%}
+table.hist-av th:nth-child(4),table.hist-av td:nth-child(4){width:10%}
+table.hist-av th:nth-child(5),table.hist-av td:nth-child(5){width:23%;white-space:normal}
+table.hist-av th:nth-child(6),table.hist-av td:nth-child(6){width:33%;white-space:normal}
+table.hist-av th:nth-child(7),table.hist-av td:nth-child(7){width:7%}
 #tab-mor .st-pill{float:none;margin:0;font-size:.95rem;font-weight:800;padding:6px 12px;border-radius:10px;white-space:nowrap;display:inline-block;min-width:130px;text-align:center}
 #tab-mor table{table-layout:auto}
 #m-tits .linha-tit{display:flex;gap:8px;align-items:center;margin-bottom:8px}
@@ -1111,6 +1109,8 @@ function trocarAbaTela(secao, i){
   todos.forEach(el => el.classList.toggle('oculto', !ativos.has(el)));
   sec.querySelectorAll('.nav-secoes button').forEach((b, k) => b.classList.toggle('ativo', k === i));
   sec.dataset.aba = i;
+  // abas de histórico (acessos e avisos) usam a tela larga no computador
+  sec.classList.toggle('tela-larga', (secao === 'portaria' || secao === 'central') && (i === 2 || i === 3));
 }
 // ===== Código de acesso dos computadores (administrador) =====
 function mostrarStatusCodigo(){
