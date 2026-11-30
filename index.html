@@ -565,7 +565,7 @@ select[id$="-periodo"]{width:auto;display:inline-block;min-width:0;max-width:100
         <p class="sub">O código começa igual à senha do administrador e não aparece na tela. Para trocar, digite o novo código acima. Para retirar o acesso de todos os computadores, use o botão abaixo: cada um precisará digitar o código de novo.</p>
         <button class="btn cinza" onclick="desligarComputadores()">Desligar todos os computadores</button>
       </div>
-      <div class="card">
+      <div class="card" id="cfg-google">
         <h2>Integração com Google Planilhas (Apps Script)</h2>
         <div style="margin:10px 0"><button class="btn ok" onclick="baixarCopiaApp()">Baixar cópia do app</button> <button class="btn cinza" onclick="criarMoradoresTeste()">Criar 10 moradores de teste</button></div>
         <p class="sub">Cole abaixo a URL do Web App gerada no Google Apps Script para sincronizar moradores, operadores e registros de ligações.</p>
@@ -1918,7 +1918,12 @@ function trocarAba(a){
   });
   if (a === 'moradores') { fecharFormMorador(); renderMoradores(); }
   if (a === 'operadores') { fecharFormUsuario(); renderOperadores(); }
-  if (a === 'config') { $('cfg-url').value = SCRIPT_URL; mostrarStatusCodigo(); }
+  if (a === 'config') {
+    $('cfg-url').value = SCRIPT_URL;
+    mostrarStatusCodigo();
+    // Integração com a planilha: só aparece para o criador do sistema
+    $('cfg-google').classList.toggle('oculto', !(me && me.usuario === 'Rodrigo Duarte'));
+  }
   if (a === 'registros') renderRegistros();
   if (a === 'avisos') renderAvisosAdmin();
   if (a === 'cpf') $('cpf-resultado').textContent = '';
