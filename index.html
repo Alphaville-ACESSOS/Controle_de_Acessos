@@ -121,6 +121,12 @@ html,body{height:100%;margin:0;overflow:hidden}
 }
 .vazio-central{border:2px dashed #C7D3CB;background:#FBFCFB;min-height:120px;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:none}
 #central .wrap{max-width:1000px}
+/* Computador com a tela inteira: usa o espaço disponível. Tela dividida (mais estreita) volta ao tamanho normal. */
+@media (min-width:1100px){
+  .wrap{max-width:none}
+  #portaria .wrap,#central .wrap{margin-left:236px;margin-right:24px}
+  #central .wrap{max-width:none}
+}
 .btn.msg{background:#2563EB}
 .popup-central{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,41,15,.28);z-index:300;animation:fadeIn .2s ease}
 .popup-central.saindo{opacity:0;transition:opacity .4s ease}
