@@ -770,7 +770,8 @@ function mostrar(id){
   if (ABAS_TELA[id]) trocarAbaTela(id, +($(id).dataset.aba || 0));
   $('cab').classList.toggle('ativa', !['splash', 'login'].includes(id));
   const navAtivo = { portaria: 'nav-visitante', central: 'nav-blindada', admin: 'nav-admin', cadastros: 'nav-cadastros' }[id];
-  ['nav-visitante', 'nav-blindada', 'nav-admin', 'nav-cadastros'].forEach(n => $(n).classList.toggle('ativo', n === navAtivo));
+  const ehAdmin = !!me && me.perfil === 'admin';
+  ['nav-visitante', 'nav-blindada', 'nav-admin', 'nav-cadastros'].forEach(n => $(n).classList.toggle('ativo', ehAdmin && n === navAtivo));
   renderFila();
   $('tudo').scrollTo(0, 0);
 }
@@ -2576,6 +2577,7 @@ function renderHistAvisos(pref){
   const t = semAcento(busca).trim().replace(/\s+/g, ' ');
   const filtro = cadFiltro[pref] || 'todos';
   const lista = (dados.avisos || []).slice().reverse().filter(a => {
+    if (portaria && a['Portaria'] !== portaria) return false;
     const fin = avisoFinalizado(a);
     if (filtro === 'ativos' && fin) return false;
     if (filtro === 'finalizados' && !fin) return false;
