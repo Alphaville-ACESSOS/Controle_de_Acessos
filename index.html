@@ -1364,6 +1364,14 @@ function buscarMoradores(termo, lista){
     const q = pad(t);
     return lista.filter(r => pad(r['Quadra (QD)']) === q);
   }
+  // Busca pelo telefone: digite 4 números ou mais (fixo ou celular, com ou sem DDD)
+  const soNum = t.replace(/\D/g, '');
+  if (soNum.length >= 4 && /^[\d\s()\-+.]+$/.test(t)) {
+    return lista.filter(r => {
+      const fones = [r['Telefone Fixo'], ...titularesDe(r).map(x => x.tel)].map(x => String(x || '').replace(/\D/g, '')).join(' ');
+      return fones.includes(soNum);
+    });
+  }
   const exato = lista.filter(r => String(r['Endereco'] || '').trim().toLowerCase() === t);
   if (exato.length) return exato;
   const palavras = t.split(' ');
@@ -2448,7 +2456,7 @@ function htmlHistAvisos(pref){
 function montarHistAvisos(){
   ['cad', 'ph', 'ch'].forEach(p => { const w = $(p + '-hist-av-wrap'); if (w) w.innerHTML = htmlHistAvisos(p); });
   const bw = $('cad-busca-wrap');
-  if (bw) bw.innerHTML = `<div class="card"><h2>Buscar morador</h2><p class="sub">Procure um morador para ver os contatos e corrigir o cadastro.</p>
+  if (bw) bw.innerHTML = `<div class="card"><h2>Buscar morador</h2><p class="sub">Lista telefônica</p>
     <input id="cad-busca-mor" placeholder="Digite Nome, QD, LT ou endereço..." oninput="buscarCadMorador()">
     <div id="cad-res-mor" class="lista"></div>
     <div id="cad-det" style="margin-top:12px"></div></div>`;
