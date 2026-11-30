@@ -816,6 +816,14 @@ let filaApi = Promise.resolve();
 // Ações que alteram a planilha: se a conexão cair, ficam guardadas no navegador até voltar
 const ACOES_OFFLINE = ['createAccessRequest', 'criarRegistroBlindada', 'updateAccessStatus', 'criarAviso', 'finalizarAviso', 'excluirAviso', 'saveResident', 'saveUser', 'salvarConfigAvisos'];
 function lerFilaLocal(){ try { return JSON.parse(localStorage.getItem('fila_offline_portaria') || '[]'); } catch (e) { return []; } }
+// Ações guardadas (ainda não gravadas na planilha) continuam valendo na tela
+function aplicarFilaLocal(){
+  lerFilaLocal().forEach(it => {
+    if (it.corpo && it.corpo.action === 'updateAccessStatus') {
+      dados.logs = dados.logs.map(l => String(l.Protocolo) === String(it.corpo.protocolo) ? Object.assign({}, l, { Status: it.corpo.novoStatus }) : l);
+    }
+  });
+}
 function gravarFilaLocal(f){ try { localStorage.setItem('fila_offline_portaria', JSON.stringify(f)); } catch (e) {} atualizarIndicadorFila(); }
 function atualizarIndicadorFila(){
   const n = lerFilaLocal().length;
@@ -829,13 +837,21 @@ function api(corpo){
     throw e;
   }));
   filaApi = p.catch(() => {});
-  return p.catch(e => {
+  const guardar = msg => {
+    const fila = lerFilaLocal();
+    fila.push({ corpo: corpo, t: Date.now() });
+    gravarFilaLocal(fila);
+    toast(msg);
+    return { status: 'success', pendente: true, message: 'Guardado para envio.' };
+  };
+  return p.then(j => {
+    if (ACOES_OFFLINE.includes(corpo.action) && j && j.status === 'error' && /ocupado/i.test(j.message || '')) {
+      return guardar('Sistema ocupado: a ação ficou guardada e será enviada automaticamente.');
+    }
+    return j;
+  }, e => {
     if (ACOES_OFFLINE.includes(corpo.action) && /Google|demorou/.test(e.message)) {
-      const fila = lerFilaLocal();
-      fila.push({ corpo: corpo, t: Date.now() });
-      gravarFilaLocal(fila);
-      toast('Sem conexão agora: a ação ficou guardada e será enviada quando a conexão voltar.');
-      return { status: 'success', pendente: true, message: 'Guardado para envio.' };
+      return guardar('Sem conexão agora: a ação ficou guardada e será enviada quando a conexão voltar.');
     }
     throw e;
   }).finally(() => { pendentesApi--; });
@@ -851,7 +867,8 @@ async function enviarFilaPendente(){
     while (fila.length) {
       const op = filaApi.then(() => apiDireta(fila[0].corpo));
       filaApi = op.catch(() => {});
-      await op;
+      const j = await op;
+      if (j && j.status === 'error' && /ocupado/i.test(j.message || '')) break;
       fila = lerFilaLocal();
       fila.shift();
       gravarFilaLocal(fila);
@@ -894,6 +911,7 @@ async function carregarDados(mostrar = true){
     if (j.status !== 'success') throw new Error(j.message);
     dados = { residents: j.residents || [], logs: j.logs || [], users: j.users || [], avisos: j.avisos || [], veiculos: j.veiculos || [], config: j.config || {} };
     mesclarExtras();
+    aplicarFilaLocal();
   } finally {
     if (mostrar) mostrarCarregando(false);
   }
