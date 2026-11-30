@@ -1370,13 +1370,19 @@ function buscarMoradores(termo, lista){
     const q = pad(t);
     return lista.filter(r => pad(r['Quadra (QD)']) === q);
   }
-  // Busca pelo telefone: digite 4 números ou mais (fixo ou celular, com ou sem DDD)
+  // Números juntos (sem espaço): número do endereço (JAU 1060) ou sequência de telefone. QD e LT só com espaço (10 60).
   const soNum = t.replace(/\D/g, '');
-  if (soNum.length >= 4 && /^[\d\s()\-+.]+$/.test(t)) {
-    return lista.filter(r => {
-      const fones = [r['Telefone Fixo'], ...titularesDe(r).map(x => x.tel)].map(x => String(x || '').replace(/\D/g, '')).join(' ');
-      return fones.includes(soNum);
-    });
+  if (soNum.length >= 3 && /^[\d\s()\-+.]+$/.test(t)) {
+    const resultados = [];
+    const add = arr => arr.forEach(r => { if (!resultados.includes(r)) resultados.push(r); });
+    if (soNum.length >= 4) {
+      add(lista.filter(r => {
+        const fones = [r['Telefone Fixo'], ...titularesDe(r).map(x => x.tel)].map(x => String(x || '').replace(/\D/g, '')).join(' ');
+        return fones.includes(soNum);
+      }));
+    }
+    add(lista.filter(r => semAcento(r['Endereco'] || '').split(/\s+/).some(c => c === soNum)));
+    return resultados;
   }
   const exato = lista.filter(r => String(r['Endereco'] || '').trim().toLowerCase() === t);
   if (exato.length) return exato;
