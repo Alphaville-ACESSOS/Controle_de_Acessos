@@ -1348,11 +1348,13 @@ function listaAssuntos(){
 function renderChips(){
   const atual = $('p-assunto').value.trim();
   $('p-chips').innerHTML = listaAssuntos().map(a =>
-    `<button type="button" class="chip ${a === atual ? 'ativo' : ''}" data-v="${esc(a)}" onclick="escolherAssunto(this.dataset.v)">${esc(a)}</button>`).join('');
+    `<button type="button" class="chip ${a === atual ? 'ativo' : ''}" data-v="${esc(a)}" onclick="escolherAssunto(this.dataset.v, event)">${esc(a)}</button>`).join('');
 }
-function escolherAssunto(v){
+function escolherAssunto(v, ev){
   $('p-assunto').value = v;
   renderChips();
+  // escolhido pelo teclado (Enter): o cursor vai para Buscar morador
+  if (ev && ev.detail === 0) $('p-busca').focus();
 }
 // Busca de moradores (Central Blindada, Visitante e Avisos). Regras:
 // "15 15" = quadra 15 e lote 15 exatos (nada de outra combinação)
@@ -1404,6 +1406,22 @@ function casaBusca(r, termo){
   return termo.toLowerCase().split(/\s+/).filter(Boolean)
     .every(tok => palavras.some(p => p.startsWith(tok)));
 }
+// Observações digitadas por morador (para colocar a QD/LT depois que houver mais de um morador)
+const obsAuto = [];
+function prefixarObsAuto(){
+  const ta = $('p-obs');
+  if (!ta) return;
+  const linhas = ta.value.split('\n');
+  obsAuto.forEach(o => {
+    if (o.prefixado) return;
+    const m = pMores.find(x => String(x.ID) === o.mid);
+    if (!m) return;
+    const idx = linhas.findIndex(l => l.trim() === o.txt);
+    if (idx >= 0) linhas[idx] = qdPadrao(m) + ' - ' + o.txt;
+    o.prefixado = true;
+  });
+  ta.value = linhas.join('\n');
+}
 // Texto digitado na observação de cada morador (guardado por ID até o Enter)
 const obsRascunho = {};
 function renderListaP(){
@@ -1444,7 +1462,9 @@ function obsMorador(e, i){
   const m = pMores[i];
   if (m) delete obsRascunho[String(m.ID)];
   if (txt && m) {
-    const linha = qdPadrao(m) + ' - ' + txt;
+    const comQd = pMores.length > 1;
+    const linha = comQd ? qdPadrao(m) + ' - ' + txt : txt;
+    obsAuto.push({ mid: String(m.ID), txt: txt, prefixado: comQd });
     const ta = $('p-obs');
     ta.value = ta.value.trim() ? ta.value.trimEnd() + '\n' + linha : linha;
   }
@@ -1479,6 +1499,7 @@ function selPortaria(id){
   const r = dados.residents.find(x => String(x.ID) === String(id));
   if (r && !pMores.some(m => String(m.ID) === String(id))) pMores.push(r);
   $('p-busca').value = '';
+  if (pMores.length > 1) prefixarObsAuto();
   renderListaP();
   // o cursor vai para a observação do morador que acabou de ser escolhido
   const campos = document.querySelectorAll('.obs-morador');
@@ -1575,6 +1596,7 @@ async function enviarPortaria(){
 function cancelarPortaria(voltar = true){
   ['p-nome', 'p-busca', 'p-obs'].forEach(id => $(id).value = '');
   Object.keys(obsRascunho).forEach(k => { delete obsRascunho[k]; });
+  obsAuto.length = 0;
   $('p-assunto').value = 'Visitante';
   pMores = [];
   renderListaP();
@@ -1840,25 +1862,32 @@ async function decidir(status){
 async function decidirDireto(status){
   saveDet();
   const d = cDet;
+  if (!d) return;
+  if (d.tipo !== 'prot' && !d.morador) return;
   const contatos = d.morador ? contatosDe(d.morador) : [];
   const contato = d.ligados.map(i => contatos[i].nome || contatos[i].rotulo).join(' / ');
+  // Na hora: mostra o aviso e libera a tela. A gravação na planilha segue em segundo plano.
+  popupCentral(status, 'Acesso registrado para ' + d.nomeMorador);
+  fecharDet();
+  if (d.tipo === 'prot') {
+    dados.logs = dados.logs.map(l => String(l.Protocolo) === String(d.protocolo) ? Object.assign({}, l, { Status: status }) : l);
+  }
+  renderTela();
   try {
     let j;
     if (d.tipo === 'prot') {
       j = await api({ action: 'updateAccessStatus', protocolo: d.protocolo, novoStatus: status,
         operadorBlindada: me.nome, obsBlindada: d.obs || '', contatoLigado: contato });
     } else {
-      if (!d.morador) return;
       j = await api({ action: 'criarRegistroBlindada', visitanteNome: d.nome || '', moradorId: d.morador.ID,
         moradorNome: d.nomeMorador, qd: d.qd, lt: d.lt, endereco: d.end, novoStatus: status,
         contatoLigado: contato, obs: d.obs || '', operadorNome: me.nome, portaria: portaria });
     }
-    if (j.status !== 'success') { toast(j.message || 'Erro ao registrar.'); return; }
-    popupCentral(status, 'Acesso registrado para ' + d.nomeMorador);
-    fecharDet();
-    await atualizarTudo(false);
+    if (j.status !== 'success') toast(j.message || 'Erro ao registrar.');
   } catch (e) {
     toast('Erro de conexão: ' + e.message);
+  } finally {
+    await atualizarTudo(false);
   }
 }
 function buscarVisitante(){
