@@ -1335,15 +1335,13 @@ async function cancelarSolicitacao(prot){
 async function cancelarSolicitacaoDireto(prot){
   const ok = await confirmarBonito('Cancelar esta solicitação?', 'Ela sai da fila sem registrar ligação. Use só se a tela travou ou a solicitação está errada.', 'Sim, cancelar');
   if (!ok) return;
-  try {
-    const j = await api({ action: 'updateAccessStatus', protocolo: prot, novoStatus: 'CANCELADO PELA BLINDADA', contatoLigado: '', operadorBlindada: me.nome, obsBlindada: 'Fechada pela Blindada sem ligação' });
-    if (j.status !== 'success') throw new Error(j.message);
-    toast('Solicitação cancelada.');
-    await carregarDados(false);
-    renderTela();
-  } catch (e) {
-    toast('Não consegui cancelar: ' + e.message);
-  }
+  dados.logs = dados.logs.map(l => String(l.Protocolo) === String(prot) ? Object.assign({}, l, { Status: 'CANCELADO PELA BLINDADA' }) : l);
+  renderTela();
+  toast('Solicitação cancelada.');
+  api({ action: 'updateAccessStatus', protocolo: prot, novoStatus: 'CANCELADO PELA BLINDADA', contatoLigado: '', operadorBlindada: me.nome, obsBlindada: 'Fechada pela Blindada sem ligação' })
+    .then(j => { if (j && j.status !== 'success') toast(j.message || 'Não consegui cancelar.'); })
+    .catch(e => toast('Não consegui cancelar: ' + e.message))
+    .finally(() => atualizarTudo(false));
 }
 function abrirDaFila(prot){
   if (podeLigar()) {
@@ -1877,24 +1875,28 @@ function ligar(i){
 }
 let enviandoDecisao = false;
 async function decidir(status){
+  // a trava dura só o instante do clique: a gravação roda em segundo plano
   if (enviandoDecisao) return;
   enviandoDecisao = true;
-  try { await decidirDireto(status); } finally { enviandoDecisao = false; }
+  try { decidirDireto(status); } finally { enviandoDecisao = false; }
 }
-async function decidirDireto(status){
+function decidirDireto(status){
   saveDet();
   const d = cDet;
   if (!d) return;
   if (d.tipo !== 'prot' && !d.morador) return;
   const contatos = d.morador ? contatosDe(d.morador) : [];
   const contato = d.ligados.map(i => contatos[i].nome || contatos[i].rotulo).join(' / ');
-  // Na hora: mostra o aviso e libera a tela. A gravação na planilha segue em segundo plano.
   popupCentral(status, 'Acesso registrado para ' + d.nomeMorador);
   fecharDet();
   if (d.tipo === 'prot') {
     dados.logs = dados.logs.map(l => String(l.Protocolo) === String(d.protocolo) ? Object.assign({}, l, { Status: status }) : l);
   }
   renderTela();
+  gravarDecisao(d, status, contato);
+}
+// Grava em segundo plano; as gravações entram na fila e saem em ordem
+async function gravarDecisao(d, status, contato){
   try {
     let j;
     if (d.tipo === 'prot') {
@@ -1905,11 +1907,11 @@ async function decidirDireto(status){
         moradorNome: d.nomeMorador, qd: d.qd, lt: d.lt, endereco: d.end, novoStatus: status,
         contatoLigado: contato, obs: d.obs || '', operadorNome: me.nome, portaria: portaria });
     }
-    if (j.status !== 'success') toast(j.message || 'Erro ao registrar.');
+    if (j && j.status !== 'success') toast(j.message || 'Erro ao registrar.');
   } catch (e) {
     toast('Erro de conexão: ' + e.message);
   } finally {
-    await atualizarTudo(false);
+    atualizarTudo(false);
   }
 }
 function buscarVisitante(){
