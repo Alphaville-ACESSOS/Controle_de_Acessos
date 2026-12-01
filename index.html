@@ -350,6 +350,7 @@ select[id$="-periodo"]{width:auto;display:inline-block;min-width:0;max-width:100
     <button class="pill-nav" id="nav-visitante" onclick="irPara('visitante')">Visitante</button>
     <button class="pill-nav" id="nav-blindada" onclick="irPara('blindada')">Blindada</button>
     <button class="pill-nav" id="nav-cadastros" onclick="irCadastros()">Cadastro</button>
+    <button class="pill-nav oculto" id="nav-trocar" onclick="trocarPortaria()">Trocar Portaria</button>
     <button class="pill-nav" id="nav-admin" onclick="abrirAdmin()">Administração</button>
     <button class="pill-nav" id="btn-atualizar" onclick="atualizarTudo(true)" title="Buscar os dados mais recentes da planilha"><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2"/><path d="M3 12a9 9 0 0 1 15.5-6.2"/><polyline points="21 4 21 9 16 9"/><polyline points="3 20 3 15 8 15"/></svg></span> <span id="txt-atu">Atualizar</span></button>
     <button class="pill-nav" id="btn-noturno" onclick="alternarNoturno()" title="Modo dia / modo noturno"></button>
@@ -1013,6 +1014,8 @@ function sair(){
 // ====== ESCOLHA DA PORTARIA ======
 function escolherPortaria(nome){
   portaria = nome;
+  // dados da portaria escolhida são atualizados em segundo plano
+  carregarDados(false).then(() => renderTela()).catch(() => {});
   if (modo === 'cadastros') {
     $('local').textContent = 'Cadastros · ' + nome;
     mostrar('cadastros');
@@ -1946,6 +1949,7 @@ function montarHeader(){
   $('nav-blindada').classList.toggle('oculto', !(adm || modo === 'blindada'));
   $('nav-cadastros').classList.toggle('oculto', !(adm || modo === 'cadastros'));
   $('nav-admin').classList.toggle('oculto', !adm);
+  $('nav-trocar').classList.toggle('oculto', !adm);
   $('op').textContent = 'Operador: ' + me.nome;
 }
 function irPara(tipo){
